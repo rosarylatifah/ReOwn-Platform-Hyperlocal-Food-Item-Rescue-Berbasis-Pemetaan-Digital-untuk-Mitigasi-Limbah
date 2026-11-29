@@ -9,7 +9,7 @@ import { Bell, MessageSquare, User } from "lucide-react";
 import Logo from "@/components/common/Logo";
 import ScrollAwareHeader from "@/components/common/ScrollAwareHeader";
 import ProfilePopover from "@/components/profil/ProfilePopover";
-import SellerNotificationPopover from "@/components/penjual/NotificationPopover";
+import SellerNotificationPopover from "@/components/NotificationPopover";
 import ChatPopover from "@/components/ChatPopover";
 
 import { useNotification } from "@/app/context/notification";

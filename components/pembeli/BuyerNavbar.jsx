@@ -16,7 +16,7 @@ import { useChat } from "@/app/context/chat";
 import { useNotification } from "@/app/context/notification";
 import { useCartDrawer } from "@/app/pembeli/context/cartDrawer";
 
-import NotificationPopover from "@/components/pembeli/NotificationPopover";
+import NotificationPopover from "@/components/NotificationPopover";
 import ChatPopover from "@/components/ChatPopover";
 import ProfilePopover from "@/components/profil/ProfilePopover";
 
