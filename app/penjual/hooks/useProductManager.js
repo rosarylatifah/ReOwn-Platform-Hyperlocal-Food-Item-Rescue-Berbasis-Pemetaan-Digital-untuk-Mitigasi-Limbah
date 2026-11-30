@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useProfile } from '@/lib/ProfileContext';
 import { getSellerProducts, saveSellerProducts } from '@/lib/pembeli/productHelper';
 import { useAuth } from '@/lib/auth';
@@ -11,7 +11,7 @@ const EMPTY_FORM = {
   name: '',
   category: 'Makanan',
   price: '',
-  discountPrice: '', // field harga diskon
+  discountPrice: '',
   location: 'Batam Centre',
   image: '',
   status: 'Aktif',
@@ -20,7 +20,7 @@ const EMPTY_FORM = {
   expiryAt: '',
   urgencyAt: '',
   description: '',
-  geoSource: '', // 'gps' | 'area' | ''
+  geoSource: '',
   gpsLat: null,
   gpsLng: null,
   autoSchedule: false,
@@ -37,6 +37,12 @@ const formatPrice = (v) => {
   return `Rp. ${parseInt(clean, 10).toLocaleString('id-ID')}`;
 };
 const DEFAULT_URGENCY_HOURS = 8;
+
+function notifyProductsUpdated() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('reown:products-updated'));
+  }
+}
 
 export function useProductManager() {
   const { profile } = useProfile();
@@ -56,16 +62,24 @@ export function useProductManager() {
   }, []);
 
   useEffect(() => {
-    if (ready) saveSellerProducts(myProducts);
+    if (!ready) return;
+    saveSellerProducts(myProducts);
+    notifyProductsUpdated();
   }, [myProducts, ready]);
 
-  // Hitung ulang status terjadwal saat dibuka dan tiap menit
   useEffect(() => {
     if (!ready) return;
     const tick = () =>
       setMyProducts((prev) => {
-        const next = prev.map(applySchedule);
-        return next.some((p, i) => p !== prev[i]) ? next : prev;
+        const next = prev.map((item) => {
+          const scheduled = applySchedule(item);
+          // Hormati status Nonaktif manual jika penjual menonaktifkan produk
+          if (item.manualStatus === 'Nonaktif') {
+            return { ...scheduled, status: 'Nonaktif' };
+          }
+          return scheduled;
+        });
+        return next.some((p, i) => p.status !== prev[i]?.status || p.urgency !== prev[i]?.urgency) ? next : prev;
       });
     tick();
     const t = setInterval(tick, 60000);
@@ -105,7 +119,20 @@ export function useProductManager() {
     setIsModalOpen(true);
   };
 
-  // Mengembalikan true jika produk benar-benar dihapus (false jika penjual menekan Batal)
+  const handleToggleProductStatus = useCallback((id) => {
+    setMyProducts((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const nextStatus = String(item.status || 'Aktif').toLowerCase() === 'aktif' ? 'Nonaktif' : 'Aktif';
+        return {
+          ...item,
+          status: nextStatus,
+          manualStatus: nextStatus === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+        };
+      })
+    );
+  }, []);
+
   const handleDelete = (id) => {
     const target = myProducts.find((p) => p.id === id);
     if (confirm(`Apakah kamu yakin ingin menghapus "${target?.name || 'produk ini'}"?`)) {
@@ -130,7 +157,6 @@ export function useProductManager() {
       return;
     }
 
-    // Validasi jadwal otomatis (khusus Barang)
     if (!isFoodItem && formData.autoSchedule) {
       if (!formData.segeraDate && !formData.mendesakDate) {
         alert('Isi minimal satu tanggal untuk status otomatis, atau matikan opsinya.');
@@ -161,7 +187,6 @@ export function useProductManager() {
     if (isFoodItem && formData.expiryAt) {
       const now = new Date();
       const expiryTime = new Date(formData.expiryAt);
-      // Batas urgensi opsional: kosong = 8 jam sebelum kadaluarsa
       const urgencyTime = formData.urgencyAt
         ? new Date(formData.urgencyAt)
         : new Date(expiryTime.getTime() - DEFAULT_URGENCY_HOURS * 3600000);
@@ -179,7 +204,7 @@ export function useProductManager() {
       calculatedUrgency = formData.urgency;
     }
 
-    // Titik lokasi persis toko. Pembeli TIDAK melihat titik ini: peta dan jarak memakai titik perkiraan.
+    const chosenStatus = formData.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
     const storeId = user?.email || profile?.storeName || 'toko';
     const areaFallback = coordsForArea(formData.location) || DEFAULT_COORD;
     const point =
@@ -191,34 +216,35 @@ export function useProductManager() {
 
     if (editingProductId) {
       setMyProducts((prev) =>
-        prev.map((item) =>
-          item.id === editingProductId
-            ? applySchedule({
-                ...item,
-                name: formData.name,
-                category: formData.category,
-                price: finalPrice,
-                normalPrice: formatPrice(formData.price),
-                discountPrice: formatPrice(formData.discountPrice || discountVal),
-                location: formData.location || 'Batam',
-                image: formData.image || item.image,
-                status: formData.status,
-                urgency: calculatedUrgency,
-                stock: parseInt(formData.stock, 10) || 1,
-                expiryAt: formData.expiryAt,
-                urgencyAt: formData.urgencyAt,
-                deadline: formData.expiryAt,
-                description: formData.description || `${formData.name} dari ${profile?.storeName || 'Toko Rescue'}.`,
-                lat: point?.lat ?? item.lat,
-                lng: point?.lng ?? item.lng,
-                storeId: item.storeId ?? storeId,
-                ...schedule,
-              })
-            : item
-        )
+        prev.map((item) => {
+          if (item.id !== editingProductId) return item;
+          const baseUpdated = applySchedule({
+            ...item,
+            name: formData.name,
+            category: formData.category,
+            price: finalPrice,
+            normalPrice: formatPrice(formData.price),
+            discountPrice: formatPrice(formData.discountPrice || discountVal),
+            location: formData.location || 'Batam',
+            image: formData.image || item.image,
+            status: chosenStatus,
+            manualStatus: chosenStatus,
+            urgency: calculatedUrgency,
+            stock: parseInt(formData.stock, 10) || 1,
+            expiryAt: formData.expiryAt,
+            urgencyAt: formData.urgencyAt,
+            deadline: formData.expiryAt,
+            description: formData.description || `${formData.name} dari ${profile?.storeName || 'Toko Rescue'}.`,
+            lat: point?.lat ?? item.lat,
+            lng: point?.lng ?? item.lng,
+            storeId: item.storeId ?? storeId,
+            ...schedule,
+          });
+          return chosenStatus === 'Nonaktif' ? { ...baseUpdated, status: 'Nonaktif' } : baseUpdated;
+        })
       );
     } else {
-      const newProduct = applySchedule({
+      const baseCreated = applySchedule({
         id: Date.now(),
         name: formData.name,
         category: formData.category,
@@ -229,7 +255,8 @@ export function useProductManager() {
         image:
           formData.image ||
           'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&q=80&w=400',
-        status: formData.status,
+        status: chosenStatus,
+        manualStatus: chosenStatus,
         store: profile?.storeName || 'Toko Rescue',
         storeId,
         stock: parseInt(formData.stock, 10) || 1,
@@ -243,6 +270,7 @@ export function useProductManager() {
         isSeller: true,
         ...schedule,
       });
+      const newProduct = chosenStatus === 'Nonaktif' ? { ...baseCreated, status: 'Nonaktif' } : baseCreated;
       setMyProducts((prev) => [newProduct, ...prev]);
     }
 
@@ -263,6 +291,7 @@ export function useProductManager() {
     setHoveredAddBtn,
     handleOpenAddModal,
     handleOpenEditModal,
+    handleToggleProductStatus,
     handleDelete,
     handleSubmitProduct,
   };

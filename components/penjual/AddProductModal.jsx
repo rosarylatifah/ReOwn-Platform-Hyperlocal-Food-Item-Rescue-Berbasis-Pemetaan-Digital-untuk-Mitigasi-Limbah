@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import { fraunces } from '@/lib/fonts';
 import { useProfile } from '@/lib/ProfileContext';
 import { compressImage } from '@/lib/pembeli/productHelper';
-import { URGENCY_MIN_HOURS, validateExpiry } from '@/lib/pembeli/productExpiry';
+import { validateExpiry } from '@/lib/pembeli/productExpiry';
 import dynamic from 'next/dynamic';
 
 const LocationPicker = dynamic(() => import('@/components/penjual/LocationPicker'), {
@@ -17,21 +17,6 @@ const labelClass = 'mb-1.5 block text-xs font-semibold uppercase tracking-wide t
 const fieldClass =
   'box-border w-full rounded-xl border-2 border-stone-200 bg-white px-3 py-2.5 text-[13px] text-stone-900 outline-none transition-colors placeholder:text-stone-400 focus:border-[#F23A10] focus-visible:ring-4 focus-visible:ring-[#16A34A]/30 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-500';
 const errClass = 'mt-1 text-xs font-medium text-red-600';
-const AREAS = ['Batam Centre', 'Nagoya', 'Lubuk Baja', 'Batu Ampar', 'Jodoh', 'Bengkong', 'Botania', 'Sekupang', 'Batu Aji', 'Sagulung', 'Tiban', 'Nongsa'];
-const OTHER = '__other';
-
-// Ubah titik GPS jadi nama area (layanan gratis OpenStreetMap, butuh internet)
-async function reverseArea(lat, lng) {
-  try {
-    const r = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=id&lat=${lat}&lon=${lng}`
-    );
-    const a = (await r.json()).address || {};
-    return a.suburb || a.neighbourhood || a.village || a.city_district || a.city || null;
-  } catch {
-    return null;
-  }
-}
 
 export default function ProductModal({
   isOpen,
@@ -41,35 +26,8 @@ export default function ProductModal({
   setFormData,
   onSubmit
 }) {
-  // Hook harus berada SEBELUM early return
-  const { profile, updateProfile } = useProfile();
+  const { profile } = useProfile();
   const [gpsMsg, setGpsMsg] = useState('');
-  const hasPoint = profile?.storeLat != null && profile?.storeLng != null;
-
-const takeGps = () => {
-  if (!navigator.geolocation) { setGpsMsg('Browser tidak mendukung GPS.'); return; }
-  setGpsMsg('Mengambil lokasi...');
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      const { latitude, longitude } = pos.coords;
-      updateProfile({ storeLat: latitude, storeLng: longitude });
-      setFormData((f) => ({ ...f, geoSource: 'gps', gpsLat: latitude, gpsLng: longitude }));
-      setGpsMsg('Titik tersimpan. Mencari nama area...');
-      const name = await reverseArea(latitude, longitude);
-      if (name) {
-        const preset = AREAS.find(
-          (a) => name.toLowerCase().includes(a.toLowerCase()) || a.toLowerCase().includes(name.toLowerCase())
-        );
-        setFormData((f) => ({ ...f, location: preset || name }));
-        setGpsMsg(`Titik tersimpan. Area terisi otomatis: ${preset || name}.`);
-      } else {
-        setGpsMsg('Titik tersimpan. Nama area tidak terdeteksi, isi manual di bawah.');
-      }
-    },
-    () => setGpsMsg('Gagal mengambil GPS. Pastikan izin lokasi aktif.'),
-    { enableHighAccuracy: true, timeout: 10000 }
-  );
-};
 
   if (!isOpen) return null;
 
@@ -134,19 +92,30 @@ const takeGps = () => {
               </select>
             </div>
             <div>
-              <label className={labelClass}>Harga Normal (Rp)</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="15000"
-                value={formData.price}
-                onChange={(e) => setFormData({ ...formData, price: e.target.value.replace(/[^0-9]/g, '') })}
+              <label className={labelClass}>Status Produk</label>
+              <select
+                value={formData.status || 'Aktif'}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                 className={fieldClass}
-              />
+              >
+                <option value="Aktif">Aktif</option>
+                <option value="Nonaktif">Nonaktif</option>
+              </select>
             </div>
           </div>
 
-          {/* Input Harga Diskon untuk fase Segera */}
+          <div>
+            <label className={labelClass}>Harga Normal (Rp)</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="15000"
+              value={formData.price}
+              onChange={(e) => setFormData({ ...formData, price: e.target.value.replace(/[^0-9]/g, '') })}
+              className={fieldClass}
+            />
+          </div>
+
           {isFood && (
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -202,7 +171,7 @@ const takeGps = () => {
             </div>
           )}
 
-                    {!isFood && (
+          {!isFood && (
             <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-[#FFF7E9] p-3.5">
               <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-stone-800">
                 <input
@@ -257,7 +226,6 @@ const takeGps = () => {
             </div>
           )}
 
-          {/* KHUSUS MAKANAN: batas kadaluarsa + batas urgensi */}
           {isFood && (
             <div className="flex flex-col gap-3.5 rounded-2xl border border-amber-200 bg-[#FFF7E9] p-3.5">
               <div>
@@ -295,22 +263,22 @@ const takeGps = () => {
             </div>
           )}
 
-<LocationPicker
-  labelClass={labelClass}
-  fieldClass={fieldClass}
-  location={formData.location}
-  point={formData.gpsLat != null ? { lat: formData.gpsLat, lng: formData.gpsLng } : null}
-  onText={(t) => setFormData((f) => ({ ...f, location: t }))}
-  onPick={(p, name) =>
-    setFormData((f) => ({
-      ...f,
-      geoSource: 'gps',
-      gpsLat: p.lat,
-      gpsLng: p.lng,
-      ...(name ? { location: name } : {}),
-    }))
-  }
-/>
+          <LocationPicker
+            labelClass={labelClass}
+            fieldClass={fieldClass}
+            location={formData.location}
+            point={formData.gpsLat != null ? { lat: formData.gpsLat, lng: formData.gpsLng } : null}
+            onText={(t) => setFormData((f) => ({ ...f, location: t }))}
+            onPick={(p, name) =>
+              setFormData((f) => ({
+                ...f,
+                geoSource: 'gps',
+                gpsLat: p.lat,
+                gpsLng: p.lng,
+                ...(name ? { location: name } : {}),
+              }))
+            }
+          />
 
           <div>
             <label className={labelClass}>Gambar Produk (Opsional)</label>

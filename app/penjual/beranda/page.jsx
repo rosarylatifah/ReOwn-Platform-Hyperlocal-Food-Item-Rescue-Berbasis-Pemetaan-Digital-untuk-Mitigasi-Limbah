@@ -6,7 +6,7 @@ import SellerNavbar from '@/components/penjual/SellerNavbar';
 import DonutChart from '@/components/penjual/DonutChart';
 import AvailableItemsCard from '@/components/penjual/AvailableItemsCard';
 import AvailableFoodsCard from '@/components/penjual/AvailableFoodsCard';
-import ActivityTable from '@/components/penjual/ActivityTable';
+import MonthlyIncomeSection from '@/components/penjual/MonthlyIncomeSection';
 import StatusDot from '@/components/ui/StatusDot';
 import { fraunces, gochiHand } from '@/lib/fonts';
 
@@ -99,7 +99,7 @@ export default function SellerBerandaPage() {
         </div>
 
         {/* BARIS BAWAH */}
-        <ActivityTable />
+        <MonthlyIncomeSection compact />
       </div>
     </div>
   );
