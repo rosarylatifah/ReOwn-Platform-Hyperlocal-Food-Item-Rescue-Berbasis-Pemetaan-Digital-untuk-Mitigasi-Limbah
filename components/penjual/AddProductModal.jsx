@@ -3,8 +3,8 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { fraunces } from '@/lib/fonts';
-import { useProfile } from '@/lib/ProfileContext';
-import { compressImage } from '@/lib/pembeli/productHelper';
+import { useProfile } from '@/app/context/profile';
+import { compressImage } from '@/lib/productHelper';
 import { validateExpiry } from '@/lib/pembeli/productExpiry';
 import dynamic from 'next/dynamic';
 

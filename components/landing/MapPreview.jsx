@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import StatusDot from "@/components/ui/StatusDot";
-import { useProductCount } from "@/lib/pembeli/useProductCount";
+import { useProductCount } from "@/app/pembeli/hooks/useProductCount";
 
 // Leaflet butuh `window`, jadi hanya dimuat di browser (tanpa SSR).
 const LeafletMap = dynamic(() => import("./LeafletMap"), {

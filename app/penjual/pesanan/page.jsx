@@ -30,7 +30,7 @@ const TABS = [
 const EMPTY = {
   "Menunggu Konfirmasi": ["Semua Pesanan Sudah Dikonfirmasi!", "Tidak ada antrean pesanan baru yang menunggu saat ini."],
   "Dalam Proses": ["Tidak Ada Pesanan Diproses", "Pesanan yang kamu terima akan muncul di sini."],
-  Selesai: ["Belum Ada Pesanan Selesai", "Pesanan yang sudah diserahterimakan akan muncul di sini."],
+  Selesai: ["Belum Ada Pesanan Selesai", "Pesanan yang sudah selesai akan muncul di sini."],
   Dibatalkan: ["Tidak Ada Pesanan Dibatalkan", "Pesanan yang ditolak atau dibatalkan akan muncul di sini."],
 };
 
@@ -40,9 +40,7 @@ const btnPrimary =
   "flex items-center gap-1.5 rounded-full bg-[#D95A36] px-6 py-2.5 text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#C44A28] hover:shadow-lg";
 
 const toView = (o) => {
-  const raw = o.status || "Menunggu Konfirmasi";
-  // Bagi penjual, pesanan yang sudah diserahkan dianggap selesai
-  const status = raw === "Dalam Proses" && o.handedOver ? "Selesai" : raw;
+  const status = o.status || "Menunggu Konfirmasi";
   return {
     ...o,
     status,
@@ -84,11 +82,11 @@ export default function SellerOrders() {
       });
 
       addNotification({
-        role: 'pembeli',
-        title: 'Pesanan Diproses!',
+        role: "pembeli",
+        title: "Pesanan Diproses!",
         message: `Penjual telah menerima pesanan ${item.name}. Pesanan kamu sedang disiapkan.`,
-        type: 'order',
-        link: '/pembeli/pesanan?tab=proses'
+        type: "order",
+        link: "/pembeli/pesanan?tab=proses",
       });
     }
   };
@@ -98,52 +96,59 @@ export default function SellerOrders() {
       cancelOrder(item.id);
 
       addNotification({
-        role: 'pembeli',
-        title: 'Pesanan Ditolak',
+        role: "pembeli",
+        title: "Pesanan Ditolak",
         message: `Mohon maaf, pesanan ${item.name} ditolak oleh penjual.`,
-        type: 'expired',
-        link: '/pembeli/pesanan?tab=batal'
+        type: "expired",
+        link: "/pembeli/pesanan?tab=batal",
       });
     }
   };
 
-  const handleSelesai = (item) => {
+  const handleSerahTerima = (item) => {
     if (confirm(`Konfirmasi bahwa produk "${item.name}" sudah diserahkan ke pembeli?`)) {
+      const nowIso = new Date().toISOString();
       updateOrder(item.id, {
+        status: "Selesai",
+        statusType: "completed",
         handedOver: true,
-        handedOverAt: new Date().toISOString(),
+        handedOverAt: nowIso,
+        completedAt: nowIso,
       });
 
       addNotification({
-        role: 'pembeli',
-        title: 'Pesanan Berhasil Diserahkan',
-        message: `Pesanan ${item.name} sudah diserahkan oleh penjual. Mohon konfirmasi pesanan selesai.`,
-        type: 'order',
-        link: '/pembeli/pesanan?tab=proses'
+        role: "pembeli",
+        title: "Produk Sudah Diserahkan",
+        message: `Penjual telah menyerahkan ${item.name}. Silakan konfirmasi penerimaan di halaman pesanan kamu.`,
+        type: "order",
+        link: "/pembeli/pesanan?tab=selesai",
       });
-      
-      setActiveTab("Selesai");
     }
   };
 
-
-const handleLihatDetail = (item) => {
-  const fmt = (d) => {
-    if (!d) return "-";
-    const t = new Date(d);
-    return isNaN(t)
-      ? d
-      : t.toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const handleLihatDetail = (item) => {
+    const fmt = (d) => {
+      if (!d) return "-";
+      const t = new Date(d);
+      return isNaN(t)
+        ? d
+        : t.toLocaleString("id-ID", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+    };
+    setDetail({
+      ...item,
+      buyerName: item.buyer,
+      totalPrice: item.price,
+      orderDate: item.date,
+      sellerAddress: item.sellerAddress || item.pickupLocation || item.location,
+      confirmDate: fmt(item.confirmDate),
+    });
   };
-  setDetail({
-    ...item,
-    buyerName: item.buyer,
-    totalPrice: item.price,
-    orderDate: item.date,
-    sellerAddress: item.sellerAddress || item.pickupLocation || item.location,
-    confirmDate: fmt(item.confirmDate),
-  });
-};
 
   return (
     <>
@@ -266,8 +271,9 @@ const handleLihatDetail = (item) => {
                       </button>
                     </div>
                   )}
+
                   {item.status === "Dalam Proses" && (
-                    <button type="button" onClick={() => handleSelesai(item)} className={btnPrimary}>
+                    <button type="button" onClick={() => handleSerahTerima(item)} className={btnPrimary}>
                       <CheckCircle2 size={16} /> Serah Terima Produk
                     </button>
                   )}

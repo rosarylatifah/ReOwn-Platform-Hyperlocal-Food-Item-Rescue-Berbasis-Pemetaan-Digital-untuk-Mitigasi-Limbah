@@ -40,6 +40,46 @@ export function formatRupiah(amount) {
   return `Rp ${num.toLocaleString("id-ID")}`;
 }
 
+function resolveOrderCategory(order) {
+  const raw =
+    order?.category ??
+    order?.categoryName ??
+    order?.itemCategory ??
+    order?.productCategory ??
+    order?.jenis ??
+    order?.type ??
+    "";
+
+  const text =
+    typeof raw === "object" && raw !== null
+      ? String(raw.name || raw.label || raw.slug || "")
+      : String(raw);
+
+  const lower = text.toLowerCase().trim();
+
+  if (
+    lower.includes("barang") ||
+    lower.includes("item") ||
+    lower.includes("thrift") ||
+    lower.includes("non-food") ||
+    lower.includes("non makanan")
+  ) {
+    return "Barang";
+  }
+
+  if (
+    lower.includes("makanan") ||
+    lower.includes("food") ||
+    lower.includes("minuman") ||
+    lower.includes("roti") ||
+    lower.includes("kue")
+  ) {
+    return "Makanan";
+  }
+
+  return "Barang";
+}
+
 export function buildCalendarCells(year, monthIndex) {
   const firstDayMondayBased = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
@@ -228,7 +268,8 @@ export function useRescueDonut() {
       const isCompleted = String(order?.status || "").toLowerCase().trim() === "selesai";
       if (!isCompleted) return false;
 
-      const orderDateStr = order.completedAt || order.createdAt || order.orderDate;
+      const orderDateStr =
+        order.completedAt || order.handedOverAt || order.createdAt || order.orderDate;
       const orderDate = parseOrderDate(orderDateStr);
       if (!orderDate || Number.isNaN(orderDate.getTime())) return false;
 
@@ -239,10 +280,10 @@ export function useRescueDonut() {
     let totalItem = 0;
 
     completedOrders.forEach((order) => {
-      const qty = Number(order.quantity ?? order.qty) || 1;
-      const category = String(order.category || "").toLowerCase();
+      const qty = Math.max(1, Number(order.quantity ?? order.qty) || 1);
+      const resolvedCat = resolveOrderCategory(order);
 
-      if (category.includes("makanan") || category.includes("food")) {
+      if (resolvedCat === "Makanan") {
         totalFood += qty;
       } else {
         totalItem += qty;
@@ -269,22 +310,25 @@ export function useRescueDonut() {
       .filter((order) => {
         const isCompleted = String(order?.status || "").toLowerCase().trim() === "selesai";
         if (!isCompleted) return false;
-        const dt = parseOrderDate(order?.completedAt || order?.createdAt || order?.orderDate);
+        const dt = parseOrderDate(
+          order?.completedAt || order?.handedOverAt || order?.createdAt || order?.orderDate
+        );
         if (!dt || Number.isNaN(dt.getTime())) return false;
         const yr = dt.getFullYear();
         if (yr < minYear || yr > targetYear) return false;
         return yr === targetYear && dt.getMonth() === targetMonth;
       })
       .map((order, idx) => {
-        const dt = parseOrderDate(order?.completedAt || order?.createdAt || order?.orderDate);
+        const dt = parseOrderDate(
+          order?.completedAt || order?.handedOverAt || order?.createdAt || order?.orderDate
+        );
         const qty = Math.max(1, Number(order?.quantity ?? order?.qty) || 1);
         const unitPrice = parseRupiahAmount(
           order?.unitPrice ?? order?.price ?? order?.totalPrice ?? order?.total ?? 0
         );
         const itemTotal = unitPrice * qty;
-        const rawCat = String(order?.category || "Makanan");
-        const isFood =
-          rawCat.toLowerCase().includes("makanan") || rawCat.toLowerCase().includes("food");
+        const resolvedCat = resolveOrderCategory(order);
+        const isFood = resolvedCat === "Makanan";
 
         return {
           id: order?.id ?? `inc-${idx}`,

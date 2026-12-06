@@ -1,13 +1,13 @@
 "use client";
 
-import React from "react";
-import { usePathname } from "next/navigation";
+import React, { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
 import { CartProvider } from "@/app/pembeli/context/cart";
 import { CartDrawerProvider } from "@/app/pembeli/context/cartDrawer";
 import { ChatProvider } from "@/app/context/chat";
 import { ReportProvider } from "@/app/pembeli/context/report";
 import { NotificationProvider } from "@/app/context/notification";
-import { ProfileDrawerProvider } from "@/lib/ProfileDrawer";
 import { LocationProvider } from "@/lib/locationStore";
 import BuyerNavbar from "@/components/pembeli/BuyerNavbar";
 import BuyerCartDrawer from "@/components/pembeli/BuyerCartDrawer";
@@ -16,10 +16,34 @@ import ProfileDrawer from "@/components/profil/ProfileDrawer";
 import Footer from "@/components/common/Footer";
 import { FOOTER_LINKS } from "@/lib/navigation";
 
-// "Jelajahi" di area pembeli mengarah ke daftar produk, bukan ke landing page
 const BUYER_FOOTER_LINKS = FOOTER_LINKS.map((l) =>
   l.label === "Jelajahi" ? { ...l, href: "/pembeli/produk" } : l
 );
+
+function BuyerAuthGuard({ children }) {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!user) {
+      const next = encodeURIComponent(pathname || "/pembeli/beranda");
+      router.replace(`/masuk?next=${next}`);
+    }
+  }, [hydrated, user, pathname, router]);
+
+  if (!hydrated) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#FFF7E9] text-sm font-semibold text-stone-600">
+        Memuat sesi...
+      </div>
+    );
+  }
+
+  if (!user) return null;
+  return children;
+}
 
 export default function BuyerLayout({ children }) {
   const pathname = usePathname();
@@ -28,13 +52,13 @@ export default function BuyerLayout({ children }) {
     pathname.startsWith("/pembeli/pesanan");
 
   return (
-    <LocationProvider>
-      <NotificationProvider>
-        <ReportProvider>
-          <ChatProvider>
-            <CartProvider>
-              <CartDrawerProvider>
-                <ProfileDrawerProvider>
+    <BuyerAuthGuard>
+      <LocationProvider>
+        <NotificationProvider>
+          <ReportProvider>
+            <ChatProvider>
+              <CartProvider>
+                <CartDrawerProvider>
                   <BuyerNavbar />
                   <BuyerCartDrawer />
                   <ProfileDrawer />
@@ -59,12 +83,12 @@ export default function BuyerLayout({ children }) {
                   <div id="footer">
                     <Footer links={BUYER_FOOTER_LINKS} />
                   </div>
-                </ProfileDrawerProvider>
-              </CartDrawerProvider>
-            </CartProvider>
-          </ChatProvider>
-        </ReportProvider>
-      </NotificationProvider>
-    </LocationProvider>
+                </CartDrawerProvider>
+              </CartProvider>
+            </ChatProvider>
+          </ReportProvider>
+        </NotificationProvider>
+      </LocationProvider>
+    </BuyerAuthGuard>
   );
 }

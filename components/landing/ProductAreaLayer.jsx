@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import L from "leaflet";
 import { Circle, Marker, Popup } from "react-leaflet";
-import { getSharedProducts } from "@/lib/pembeli/productHelper";
+import { getSharedProducts } from "@/lib/productHelper";
 import { groupByLocation, AREA_STYLE } from "@/lib/pembeli/mapAreas";
 
 const badgeIcon = (count) =>

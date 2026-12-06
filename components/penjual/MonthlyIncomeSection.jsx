@@ -109,16 +109,23 @@ export default function MonthlyIncomeSection({ compact = false }) {
 
     return (orders || [])
       .filter((order) => {
-        const isCompleted = String(order?.status || "").toLowerCase().trim() === "selesai";
+        const statusLower = String(order?.status || "").toLowerCase().trim();
+        const isCompleted =
+          statusLower === "selesai" || order?.statusType === "completed";
         if (!isCompleted) return false;
-        const dt = parseOrderDate(order?.completedAt || order?.createdAt || order?.orderDate);
+
+        const dt = parseOrderDate(
+          order?.completedAt || order?.handedOverAt || order?.createdAt || order?.orderDate
+        );
         if (!dt || Number.isNaN(dt.getTime())) return false;
         const yr = dt.getFullYear();
         if (yr < minYear || yr > currentYear) return false;
         return yr === selectedYear && dt.getMonth() === selectedMonth;
       })
       .map((order, idx) => {
-        const dt = parseOrderDate(order?.completedAt || order?.createdAt || order?.orderDate);
+        const dt = parseOrderDate(
+          order?.completedAt || order?.handedOverAt || order?.createdAt || order?.orderDate
+        );
         const qty = Math.max(1, Number(order?.quantity ?? order?.qty) || 1);
         const unitPrice = parseRupiahAmount(
           order?.unitPrice ?? order?.price ?? order?.totalPrice ?? order?.total ?? 0

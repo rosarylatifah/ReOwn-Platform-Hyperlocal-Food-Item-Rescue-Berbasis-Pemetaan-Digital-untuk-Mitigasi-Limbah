@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { ShoppingBag } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { fraunces } from "@/lib/fonts";
 import { useCart } from "@/lib/cart";
@@ -105,21 +106,23 @@ const [confirm, setConfirm] = useState(null);
           </div>
 
           {/* Isi */}
-          {items.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-              <span aria-hidden className="text-6xl">🧺</span>
-              <p className="mt-4 text-base font-semibold text-stone-900">Keranjangmu masih kosong</p>
-              <p className="mt-1 text-sm text-stone-500">
-                Buka &quot;Lihat detail&quot; pada barang yang kamu suka, lalu pilih &quot;Tambah ke keranjang&quot;.
-              </p>
-              <button
-                type="button"
-                onClick={close}
-                className="mt-6 rounded-full bg-stone-900 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#D85834]"
-              >
-                Lanjut jelajah
-              </button>
-            </div>
+            {items.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+                <div className="grid h-16 w-16 place-items-center rounded-full bg-[#FDE3D9] text-[#D85834]">
+                  <ShoppingBag size={30} aria-hidden />
+                </div>
+                <p className="mt-4 text-base font-semibold text-stone-900">Keranjangmu masih kosong</p>
+                <p className="mt-1 text-sm text-stone-500">
+                  Buka &quot;Lihat detail&quot; pada barang yang kamu suka, lalu pilih &quot;Tambah ke keranjang&quot;.
+                </p>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="mt-6 rounded-full bg-stone-900 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#D85834]"
+                >
+                  Lanjut jelajah
+                </button>
+              </div>
           ) : (
             <>
               <ul className="flex-1 space-y-3 overflow-y-auto px-6 py-5">

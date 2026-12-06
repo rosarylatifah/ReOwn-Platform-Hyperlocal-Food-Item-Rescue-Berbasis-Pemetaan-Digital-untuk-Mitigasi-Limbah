@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useProfile } from "@/lib/ProfileContext";
+import { useProfile } from "@/app/context/profile";
 
 export default function ProfileRedirect() {
   const router = useRouter();

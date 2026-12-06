@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useNotification } from "@/app/context/notification";
-import NotificationList from "@/components/NotificationList";
+import NotificationList from "@/components/notifikasi/NotificationList";
 
 export default function NotificationPopover({ isOpen, onClose, role: explicitRole }) {
   const [activeTab, setActiveTab] = useState("semua");

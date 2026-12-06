@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Navigation } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { useUserLocation } from '@/lib/locationStore';
-import { approxLocation, PRIVACY_RADIUS_M } from '@/lib/pembeli/locationPrivacy';
+import { getSyncedSellerProducts } from '@/lib/areaCoords';
 import { MapContainer, TileLayer, Marker, Popup, Circle, AttributionControl, useMap, useMapEvents } from 'react-leaflet';
 import MapZoomButtons from '@/components/common/MapZoomButtons';
 import { groupByLocation, AREA_STYLE } from '@/lib/pembeli/mapAreas';
@@ -27,12 +27,6 @@ const userLocationIcon = typeof window !== 'undefined' ? new L.DivIcon({
   iconSize: [16, 16],
   iconAnchor: [8, 8]
 }) : null;
-
-// Jarak dua titik (meter), cukup akurat untuk skala kota
-const metersBetween = (aLat, aLng, bLat, bLng) =>
-  Math.hypot((aLat - bLat) * 111320, (aLng - bLng) * 111320 * Math.cos((aLat * Math.PI) / 180));
-
-const MERGE_M = 700; // toko yang lebih dekat dari ini digabung jadi satu area
 
 // Pindahkan tampilan peta saat lokasi berubah
 function FlyTo({ lat, lng }) {
@@ -61,6 +55,23 @@ export default function BuyerMap({ products = [], onSelectProduct }) {
   const [isMapHovered, setIsMapHovered] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [syncTick, setSyncTick] = useState(0);
+
+  useEffect(() => {
+    const syncStore = () => setSyncTick((t) => t + 1);
+    window.addEventListener('reown:store-updated', syncStore);
+    window.addEventListener('storage', syncStore);
+    return () => {
+      window.removeEventListener('reown:store-updated', syncStore);
+      window.removeEventListener('storage', syncStore);
+    };
+  }, []);
+
+  const clusters = useMemo(() => {
+    const syncedProducts = getSyncedSellerProducts(products);
+    return groupByLocation(syncedProducts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, syncTick]);
 
   const handleGps = async () => {
     try {
@@ -207,10 +218,11 @@ export default function BuyerMap({ products = [], onSelectProduct }) {
 
           <MapContainer center={[location.lat, location.lng]} zoom={14} scrollWheelZoom={false} zoomControl={false} attributionControl={false} style={{ width: '100%', height: '100%' }}>
             <TileLayer
-  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-  <AttributionControl position="bottomright" prefix={false} />
-<MapZoomButtons />
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+            <AttributionControl position="bottomright" prefix={false} />
+            <MapZoomButtons />
             <FlyTo lat={location.lat} lng={location.lng} />
             <PickHandler active={picking} onPick={handlePick} />
 
@@ -235,7 +247,7 @@ export default function BuyerMap({ products = [], onSelectProduct }) {
             )}
 
             {/* Area perkiraan toko (toko berdekatan menyatu) */}
-            {groupByLocation(products).map((group) => (
+            {clusters.map((group) => (
               <Circle
                 key={`area-${group.lat},${group.lng}`}
                 center={[group.lat, group.lng]}
@@ -245,35 +257,35 @@ export default function BuyerMap({ products = [], onSelectProduct }) {
               />
             ))}
 
-            {groupByLocation(products).map((group) => (
-                <Marker key={`${group.lat},${group.lng}`} position={[group.lat, group.lng]} icon={badgeIcon(group.items.length)}>
-                  <Popup>
-                    <div style={{ fontFamily: 'Inter, sans-serif', maxHeight: '180px', overflowY: 'auto', minWidth: '180px' }}>
-                      <div style={{ fontSize: '11px', color: '#777', paddingBottom: '4px', borderBottom: '1px solid #eee' }}>
-                        📍 Area perkiraan (±{Math.round(group.radius)} m) · {group.items.length} produk
-                      </div>
-                      {group.items.map((item) => (
-                        <div key={item.id} style={{ padding: '6px 0', borderBottom: '1px solid #eee' }}>
-                          <b style={{ color: '#D95A36' }}>{item.name}</b><br />
-                          <span style={{ fontSize: '12px' }}>{item.sellerName || item.store}</span><br />
-                          <span style={{ fontWeight: 'bold' }}>{item.price}</span>
-                          <button
-                            type="button"
-                            onClick={() => onSelectProduct && onSelectProduct(item)}
-                            style={{
-                              display: 'block', marginTop: '6px', width: '100%', padding: '6px 10px',
-                              borderRadius: '10px', border: 'none', backgroundColor: '#D85834',
-                              color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer'
-                            }}
-                          >
-                            Lihat Detail
-                          </button>
-                        </div>
-                      ))}
+            {clusters.map((group) => (
+              <Marker key={`${group.lat},${group.lng}`} position={[group.lat, group.lng]} icon={badgeIcon(group.items.length)}>
+                <Popup>
+                  <div style={{ fontFamily: 'Inter, sans-serif', maxHeight: '180px', overflowY: 'auto', minWidth: '180px' }}>
+                    <div style={{ fontSize: '11px', color: '#777', paddingBottom: '4px', borderBottom: '1px solid #eee' }}>
+                      📍 Area perkiraan (±{Math.round(group.radius)} m) · {group.items.length} produk
                     </div>
-                  </Popup>
-                </Marker>
-              ))}
+                    {group.items.map((item) => (
+                      <div key={item.id} style={{ padding: '6px 0', borderBottom: '1px solid #eee' }}>
+                        <b style={{ color: '#D95A36' }}>{item.name}</b><br />
+                        <span style={{ fontSize: '12px' }}>{item.sellerName || item.store}</span><br />
+                        <span style={{ fontWeight: 'bold' }}>{item.price}</span>
+                        <button
+                          type="button"
+                          onClick={() => onSelectProduct && onSelectProduct(item)}
+                          style={{
+                            display: 'block', marginTop: '6px', width: '100%', padding: '6px 10px',
+                            borderRadius: '10px', border: 'none', backgroundColor: '#D85834',
+                            color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer'
+                          }}
+                        >
+                          Lihat Detail
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
           </MapContainer>
         </div>
       </div>

@@ -1,347 +1,468 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
+import React, { useEffect, useState, useCallback } from "react";
+import dynamic from "next/dynamic";
+import { X, Check, Lock, MapPin, Info, CheckCircle2, AlertCircle } from "lucide-react";
 import { fraunces } from "@/lib/fonts";
-import { useProfile } from "@/lib/ProfileContext";
-import { useProfileDrawer } from "@/lib/ProfileDrawer";
-import ReactCrop, { centerCrop, makeAspectCrop } from 'react-image-crop';
-import 'react-image-crop/dist/ReactCrop.css';
+import { useProfile } from "@/app/context/profile";
+import { useAuth } from "@/lib/auth";
+import {
+  DEFAULT_STORE_ANCHOR,
+  STORE_RADIUS_LIMIT_M,
+  getInitialStorePin,
+  clampToStoreRadius,
+  distanceBetweenMeters,
+} from "@/lib/locationPrivacy";
+import { geocodeAddressToCoord } from "@/lib/penjual/geocodeAddress";
+import { getSellerProducts, saveSellerProducts } from "@/lib/productHelper";
+
+const StoreRadiusMap = dynamic(() => import("@/components/penjual/StoreRadiusMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="grid h-[220px] place-items-center rounded-2xl border border-stone-200 bg-stone-100 text-xs font-medium text-stone-500">
+      Memuat peta radius ±500m...
+    </div>
+  ),
+});
 
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]";
 
-const labelClass = "text-xs font-bold text-stone-700";
-const inputClass =
-  "mt-1.5 w-full rounded-xl border-[1.5px] border-stone-200 bg-white px-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition-colors focus:border-[#D85834] focus:outline-none";
+const lockedInputClass =
+  "w-full cursor-not-allowed rounded-xl border border-stone-200 bg-stone-100 px-3.5 py-2.5 text-sm text-stone-500 outline-none";
 
-function Field({ label, name, value, onChange, type = "text" }) {
-  return (
-    <div>
-      <label htmlFor={`profile-${name}`} className={labelClass}>
-        {label}
-      </label>
-      <input
-        id={`profile-${name}`}
-        type={type}
-        name={name}
-        value={value}
-        onChange={onChange}
-        className={inputClass}
-      />
-    </div>
-  );
-}
+const PROFILE_STORAGE_PREFIX = "reown_user_profile:";
 
-// ✂️ FUNGSI BANTUAN UNTUK CROPPER 1:1
-function centerAspectCrop(mediaWidth, mediaHeight, aspect) {
-  return centerCrop(
-    makeAspectCrop({ unit: '%', width: 90 }, aspect, mediaWidth, mediaHeight),
-    mediaWidth,
-    mediaHeight
-  );
+function broadcastStoreUpdate(email, payload) {
+  if (typeof window === "undefined") return;
+  try {
+    if (email) {
+      const key = `${PROFILE_STORAGE_PREFIX}${String(email).trim().toLowerCase()}`;
+      const existingRaw = window.localStorage.getItem(key);
+      const existing = existingRaw ? JSON.parse(existingRaw) : {};
+      window.localStorage.setItem(key, JSON.stringify({ ...existing, ...payload }));
+    }
+    window.dispatchEvent(new CustomEvent("reown:store-updated", { detail: payload }));
+    window.dispatchEvent(new Event("storage"));
+  } catch {
+    // Abaikan error penyimpanan browser
+  }
 }
 
 export default function ProfileDrawer() {
-  const { isOpen, close } = useProfileDrawer();
-  const { profile, updateProfile, toggleSellerMode } = useProfile();
-  const router = useRouter();
-  const closeRef = useRef(null);
-  
-  const fileInputRef = useRef(null);
+  const { profile, isDrawerOpen, closeDrawer, updateProfile } = useProfile();
+  const { user, switchRole } = useAuth();
 
-  // State Toast & Cropper
-  const [showToast, setShowToast] = useState(false);
-  const [selectedImageForCrop, setSelectedImageForCrop] = useState(null);
-  const [crop, setCrop] = useState();
-  const [completedCrop, setCompletedCrop] = useState(null);
-  const imgRef = useRef(null);
+  const isSeller = Boolean(profile.isSellerActive);
+  const sellerName = profile.name || user?.nama || "";
+  const sellerEmail = profile.email || user?.email || "";
+  const sellerPhone = profile.phone || user?.telepon || "";
+  const sellerAddress = profile.address || "Batam, Indonesia";
 
-  const snapshot = () => ({
-    name: profile.name,
-    email: profile.email,
-    phone: profile.phone,
-    address: profile.address,
-    avatar: profile.avatar,
-    storeName: profile.storeName,
-    storeAddress: profile.storeAddress,
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    address: "",
+    storeName: "",
+    storeBio: "",
   });
 
-  const [formData, setFormData] = useState(snapshot);
+  const [anchor, setAnchor] = useState(DEFAULT_STORE_ANCHOR);
+  const [pin, setPin] = useState(() => {
+    const init = getInitialStorePin(DEFAULT_STORE_ANCHOR, "drawer-init", STORE_RADIUS_LIMIT_M);
+    return {
+      lat: init.lat,
+      lng: init.lng,
+      distanceMeters: init.distanceMeters,
+      clamped: false,
+    };
+  });
+  const [errorMsg, setErrorMsg] = useState("");
+  const [toastMessage, setToastMessage] = useState("");
 
   useEffect(() => {
-    if (isOpen) setFormData(snapshot());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(""), 2800);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
 
   useEffect(() => {
-    if (!isOpen) return;
-    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
-    const prevOverflow = document.body.style.overflow;
-    const prevPadding = document.body.style.paddingRight;
-    document.body.style.overflow = "hidden";
-    if (scrollbar > 0) document.body.style.paddingRight = `${scrollbar}px`;
-    closeRef.current?.focus();
+    if (!isDrawerOpen) return;
+    setErrorMsg("");
+    setToastMessage("");
+    setForm({
+      name: sellerName,
+      email: sellerEmail,
+      phone: sellerPhone,
+      address: sellerAddress,
+      storeName:
+        profile.storeName ||
+        user?.storeName ||
+        (sellerName ? `${sellerName}'s Store` : ""),
+      storeBio: profile.storeBio || "",
+    });
 
-    const onKey = (e) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
+    if (!isSeller) return;
 
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-      document.body.style.paddingRight = prevPadding;
-    };
-  }, [isOpen, close]);
+    let active = true;
+    async function syncSellerMap() {
+      const addressChanged =
+        profile.storeAddress &&
+        sellerAddress.trim().toLowerCase() !==
+          String(profile.storeAddress).trim().toLowerCase();
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+      const resolvedAnchor =
+        !addressChanged &&
+        typeof profile.storeAnchorLat === "number" &&
+        typeof profile.storeAnchorLng === "number"
+          ? { lat: profile.storeAnchorLat, lng: profile.storeAnchorLng }
+          : await geocodeAddressToCoord(sellerAddress, {
+              lat: DEFAULT_STORE_ANCHOR.lat,
+              lng: DEFAULT_STORE_ANCHOR.lng,
+            });
 
-  // 1. Ambil foto dari galeri device
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setSelectedImageForCrop(reader.result); // Buka modal cropper
-      };
-      reader.readAsDataURL(file);
+      if (!active) return;
+      setAnchor(resolvedAnchor);
+
+      if (
+        !addressChanged &&
+        typeof profile.storeLat === "number" &&
+        typeof profile.storeLng === "number"
+      ) {
+        const clamped = clampToStoreRadius(
+          resolvedAnchor,
+          { lat: profile.storeLat, lng: profile.storeLng },
+          STORE_RADIUS_LIMIT_M
+        );
+        setPin({
+          lat: clamped.lat,
+          lng: clamped.lng,
+          distanceMeters: clamped.distanceMeters,
+          clamped: clamped.clamped,
+        });
+      } else {
+        const initial = getInitialStorePin(
+          resolvedAnchor,
+          sellerEmail || sellerName || "seller-pin",
+          STORE_RADIUS_LIMIT_M
+        );
+        setPin({
+          lat: initial.lat,
+          lng: initial.lng,
+          distanceMeters: Math.round(distanceBetweenMeters(resolvedAnchor, initial)),
+          clamped: false,
+        });
+      }
     }
-  };
 
-  function onImageLoad(e) {
-    const { width, height } = e.currentTarget;
-    setCrop(centerAspectCrop(width, height, 1));
-  }
+    syncSellerMap();
+    return () => {
+      active = false;
+    };
+  }, [
+    isDrawerOpen,
+    isSeller,
+    sellerName,
+    sellerEmail,
+    sellerPhone,
+    sellerAddress,
+    profile.storeName,
+    profile.storeBio,
+    profile.storeAddress,
+    profile.storeAnchorLat,
+    profile.storeAnchorLng,
+    profile.storeLat,
+    profile.storeLng,
+    user?.storeName,
+  ]);
 
-  // 2. Eksekusi potong foto sesuai area crop user
-  const handleSaveCroppedImage = () => {
-    if (!completedCrop || !imgRef.current) return;
+  const handlePinChange = useCallback((nextPin) => {
+    setPin(nextPin);
+  }, []);
 
-    const image = imgRef.current;
-    const canvas = document.createElement('canvas');
-    const scaleX = image.naturalWidth / image.width;
-    const scaleY = image.naturalHeight / image.height;
-    
-    canvas.width = completedCrop.width * scaleX;
-    canvas.height = completedCrop.height * scaleY;
-    const ctx = canvas.getContext('2d');
-
-    ctx.drawImage(
-      image,
-      completedCrop.x * scaleX,
-      completedCrop.y * scaleY,
-      completedCrop.width * scaleX,
-      completedCrop.height * scaleY,
-      0,
-      0,
-      canvas.width,
-      canvas.height
-    );
-
-    const base64Image = canvas.toDataURL('image/jpeg');
-    setFormData((prev) => ({ ...prev, avatar: base64Image }));
-    setSelectedImageForCrop(null); // Tutup modal crop
-  };
+  if (!isDrawerOpen && !toastMessage) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    updateProfile(formData);
-    close();
+    setErrorMsg("");
 
-    setShowToast(true);
+    if (!isSeller) {
+      updateProfile({
+        name: form.name.trim() || sellerName,
+        phone: form.phone.trim(),
+        address: form.address.trim() || sellerAddress,
+      });
+      setToastMessage("Profil berhasil diperbarui!");
+      setTimeout(() => {
+        closeDrawer();
+      }, 650);
+      return;
+    }
+
+    const trimmedStoreName = form.storeName.trim();
+    const trimmedBio = form.storeBio.trim();
+
+    if (!trimmedStoreName) {
+      setErrorMsg("Nama toko wajib diisi sebelum menyimpan perubahan.");
+      return;
+    }
+
+    const finalPin = clampToStoreRadius(anchor, pin, STORE_RADIUS_LIMIT_M);
+
+    const storePayload = {
+      storeName: trimmedStoreName,
+      storeBio: trimmedBio,
+      storeAddress: sellerAddress,
+      storeAnchorLat: anchor.lat,
+      storeAnchorLng: anchor.lng,
+      storeLat: finalPin.lat,
+      storeLng: finalPin.lng,
+      sellerSetupCompleted: true,
+      isSellerActive: true,
+    };
+
+    updateProfile(storePayload);
+
+    if (switchRole) {
+      switchRole({
+        role: "penjual",
+        storeName: trimmedStoreName,
+        storeBio: trimmedBio,
+      });
+    }
+
+    if (sellerEmail) {
+      const products = getSellerProducts();
+      const updated = products.map((item) => {
+        const isOwner =
+          String(item.storeId || item.sellerEmail || "").toLowerCase() ===
+          sellerEmail.toLowerCase();
+        if (!isOwner) return item;
+        return {
+          ...item,
+          store: trimmedStoreName,
+          sellerName: trimmedStoreName,
+          storeBio: trimmedBio,
+          location: sellerAddress,
+          lat: finalPin.lat,
+          lng: finalPin.lng,
+        };
+      });
+      saveSellerProducts(updated);
+    }
+
+    broadcastStoreUpdate(sellerEmail, storePayload);
+    setToastMessage("Profil toko & radius ±500m berhasil disimpan!");
+
     setTimeout(() => {
-      setShowToast(false);
-    }, 3000);
+      closeDrawer();
+    }, 650);
   };
 
   return (
     <>
-      {/* TOAST NOTIFIKASI BERHASIL DISIMPAN */}
-      {showToast && (
-        <div className="fixed bottom-6 right-6 z-[2000] flex items-center gap-3 rounded-2xl bg-stone-900 px-4 py-3 text-white shadow-xl animate-fade-in">
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-[#16A34A] text-xs font-bold text-white">✓</span>
-          <div className="text-xs">
-            <p className="font-bold">Berhasil!</p>
-            <p className="text-stone-300">Profil kamu berhasil diubah.</p>
-          </div>
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-[1200] flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900 shadow-lg"
+        >
+          <CheckCircle2 size={17} className="shrink-0 text-emerald-600" />
+          <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* MODAL CROPPER FOTO (GAYA FACEBOOK/INSTAGRAM) */}
-      {selectedImageForCrop && (
-        <div className="fixed inset-0 z-[1200] grid place-items-center bg-stone-900/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-[24px] bg-white p-6 shadow-2xl">
-            <h3 className={`${fraunces.className} text-lg font-extrabold text-stone-900 mb-2`}>
-              Sesuaikan Foto Profil
-            </h3>
-            <p className="text-xs text-stone-500 mb-4">
-              Geser atau ubah ukuran kotak untuk memotong foto sesuai keinginanmu.
-            </p>
-
-            <div className="max-h-[60vh] overflow-auto flex justify-center bg-stone-100 rounded-xl p-2">
-              <ReactCrop
-                crop={crop}
-                onChange={(c) => setCrop(c)}
-                onComplete={(c) => setCompletedCrop(c)}
-                aspect={1}
-                circularCrop
-              >
-                <img
-                  ref={imgRef}
-                  alt="Crop preview"
-                  src={selectedImageForCrop}
-                  onLoad={onImageLoad}
-                  style={{ maxHeight: '50vh' }}
-                />
-              </ReactCrop>
-            </div>
-
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setSelectedImageForCrop(null)}
-                className="rounded-full border-[1.5px] border-stone-300 py-2.5 text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-100"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveCroppedImage}
-                className="rounded-full bg-stone-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#D85834]"
-              >
-                Potong & Simpan
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            key="profile-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={close}
-            className="fixed inset-0 z-[1100] bg-stone-900/40 backdrop-blur-sm"
+      {isDrawerOpen && (
+        <>
+          <div
+            onClick={closeDrawer}
+            aria-hidden
+            className="fixed inset-0 z-[1050] bg-stone-900/35 backdrop-blur-[2px]"
           />
-        )}
-        {isOpen && (
-          <motion.aside
-            key="profile-panel"
+
+          <aside
             role="dialog"
-            aria-modal="true"
-            aria-label="Pengaturan profil akun"
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
-            transition={{ type: "spring", stiffness: 300, damping: 32 }}
-            className="fixed right-0 top-0 z-[1110] flex h-full w-full max-w-md flex-col bg-[#FFF7E9] shadow-[-20px_0_60px_rgba(60,30,10,0.25)]"
+            aria-label={isSeller ? "Pengaturan Profil Toko" : "Pengaturan Profil"}
+            className="fixed bottom-0 right-0 top-0 z-[1060] flex w-full max-w-md flex-col overflow-y-auto border-l border-stone-200 bg-[#FFF7E9] p-6 shadow-2xl max-sm:inset-0 max-sm:h-[100dvh] max-sm:w-screen max-sm:max-w-none max-sm:rounded-none max-sm:border-0 max-sm:p-5"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-stone-200 px-6 py-5">
+            <div className="flex items-start justify-between gap-3 border-b border-stone-200 pb-4">
               <div>
-                <h2 className={`${fraunces.className} text-2xl font-extrabold text-stone-900`}>Pengaturan Profil</h2>
-                <p className="mt-0.5 text-xs text-stone-500">Kelola data akun dan mode penjual kamu</p>
+                <h2 className={`${fraunces.className} text-xl font-extrabold text-stone-900`}>
+                  {isSeller ? "Pengaturan Profil Toko" : "Pengaturan Profil"}
+                </h2>
+                <p className="mt-0.5 text-xs text-stone-500">
+                  {isSeller
+                    ? "Kelola nama toko, bio (opsional), dan radius lokasi ±500m."
+                    : "Kelola data akun kamu di ReOwn"}
+                </p>
               </div>
               <button
-                ref={closeRef}
                 type="button"
-                onClick={close}
-                aria-label="Tutup pengaturan profil"
-                className="grid h-9 w-9 place-items-center rounded-full bg-white text-stone-900 ring-1 ring-stone-200 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]"
+                onClick={closeDrawer}
+                aria-label="Tutup"
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-transparent text-stone-500 transition-colors hover:bg-stone-100/70 hover:text-stone-900 ${focusRing}`}
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
-                  <path d="M6 6l12 12M18 6 6 18" />
-                </svg>
+                <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-              <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-                
-                {/* FOTO PROFIL + UPLOAD GALERI */}
-                <div className="flex items-center gap-4">
-                  <img
-                    src={formData.avatar || profile.avatar}
-                    alt="Avatar"
-                    className="h-[70px] w-[70px] rounded-full border-[3px] border-[#D85834] object-cover"
-                  />
-                  
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleImageChange}
-                    accept="image/*"
-                    className="hidden"
-                  />
+            {isSeller && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-xs text-stone-700">
+                <Info size={15} className="mt-0.5 shrink-0 text-[#D85834]" />
+                <span>
+                  Nama pembeli, email, telepon, dan alamat dikunci saat di mode penjual. Untuk mengubah alamat, switch ke mode <b>Pembeli</b> dulu.
+                </span>
+              </div>
+            )}
 
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className={`rounded-full border-[1.5px] border-[#D85834] bg-[#FBE9E2] px-4 py-2 text-xs font-bold text-[#D85834] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#D85834] hover:text-white active:translate-y-0 active:scale-95 ${focusRing}`}
+            <form onSubmit={handleSubmit} className="mt-5 flex flex-1 flex-col justify-between space-y-4">
+              <div className="space-y-4">
+                {isSeller ? (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-stone-800">
+                        Nama Toko <span className="text-[#D85834]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={form.storeName}
+                        onChange={(e) => {
+                          if (errorMsg) setErrorMsg("");
+                          setForm((f) => ({ ...f, storeName: e.target.value }));
+                        }}
+                        placeholder="Masukkan nama toko"
+                        className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#D85834]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-stone-800">
+                        Bio Toko <span className="font-normal text-stone-400">(Opsional)</span>
+                      </label>
+                      <textarea
+                        rows={2}
+                        maxLength={220}
+                        value={form.storeBio}
+                        onChange={(e) => setForm((f) => ({ ...f, storeBio: e.target.value }))}
+                        placeholder="Ceritakan tentang toko atau produk rescue kamu (boleh dikosongkan)..."
+                        className="w-full resize-none rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#D85834]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
+                        Nama Pembeli <Lock size={12} className="text-stone-400" />
+                      </label>
+                      <input type="text" value={form.name} disabled readOnly className={lockedInputClass} />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
+                        Email <Lock size={12} className="text-stone-400" />
+                      </label>
+                      <input type="email" value={form.email} disabled readOnly className={lockedInputClass} />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
+                        Nomor Telepon <Lock size={12} className="text-stone-400" />
+                      </label>
+                      <input type="text" value={form.phone || "-"} disabled readOnly className={lockedInputClass} />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
+                        Alamat Terkunci <Lock size={12} className="text-stone-400" />
+                      </label>
+                      <input type="text" value={form.address} disabled readOnly className={lockedInputClass} />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-stone-800">
+                        <MapPin size={14} className="text-[#D85834]" />
+                        Pin Lokasi Toko (~{pin.distanceMeters ?? 0} m / maks. {STORE_RADIUS_LIMIT_M} m)
+                      </label>
+                      <StoreRadiusMap
+                        anchor={anchor}
+                        pin={pin}
+                        onPinChange={handlePinChange}
+                        radiusMeters={STORE_RADIUS_LIMIT_M}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-stone-800">
+                        Nama Lengkap
+                      </label>
+                      <input
+                        type="text"
+                        value={form.name}
+                        onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                        className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#D85834]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
+                        Email <Lock size={12} className="text-stone-400" />
+                      </label>
+                      <input type="email" value={form.email} disabled readOnly className={lockedInputClass} />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-stone-800">
+                        Nomor Telepon
+                      </label>
+                      <input
+                        type="text"
+                        value={form.phone}
+                        onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                        className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#D85834]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-stone-800">
+                        Alamat
+                      </label>
+                      <input
+                        type="text"
+                        value={form.address}
+                        onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                        className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-[#D85834]"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
                   >
-                    Ubah Foto Profil
-                  </button>
-                </div>
-
-                {/* TOGGLE AKUN TUNGGAL / SWITCH MODE */}
-                <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl bg-white p-4 ring-1 ring-stone-100">
-                  <span>
-                    <span className="block text-sm font-bold text-stone-900">
-                      {profile.isSellerActive ? 'Mode Penjual Aktif' : 'Mode Pembeli Aktif'}
-                    </span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-stone-500">
-                      {profile.isSellerActive 
-                        ? 'Kamu sedang mengelola toko rescue-mu.' 
-                        : 'Aktifkan jika ingin mulai menjual barang rescue.'}
-                    </span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={!!profile.isSellerActive}
-                    onChange={(e) => toggleSellerMode(e.target.checked)}
-                    className="h-5 w-5 shrink-0 cursor-pointer accent-[#D85834]"
-                  />
-                </label>
-
-                {/* FORM INPUT DATA UTAMA */}
-                <div className="space-y-4">
-                  <Field label="Nama Lengkap" name="name" value={formData.name} onChange={handleChange} />
-                  <Field label="Email" name="email" type="email" value={formData.email} onChange={handleChange} />
-                  <Field label="Nomor Telepon" name="phone" value={formData.phone} onChange={handleChange} />
-                  <Field label="Alamat" name="address" value={formData.address} onChange={handleChange} />
-                </div>
-
-                {/* 👈 INFORMASI TOKO HANYA MUNCUL JIKA JADI PENJUAL */}
-                {profile.isSellerActive && (
-                  <div className="space-y-4 border-t border-dashed border-stone-300 pt-5 animate-fade-in">
-                    <h4 className={`${fraunces.className} text-lg font-extrabold text-[#D85834]`}>Informasi Toko</h4>
-                    <Field label="Nama Toko" name="storeName" value={formData.storeName} onChange={handleChange} />
-                    <Field label="Alamat Toko" name="storeAddress" value={formData.storeAddress} onChange={handleChange} />
+                    <AlertCircle size={15} className="shrink-0" />
+                    <span>{errorMsg}</span>
                   </div>
                 )}
               </div>
 
-              {/* Footer */}
-              <div className="border-t border-stone-200 px-6 py-5">
+              <div className="pt-4">
                 <button
                   type="submit"
-                  className={`w-full rounded-full bg-stone-900 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#D85834] hover:shadow-lg active:translate-y-0 active:scale-95 ${focusRing}`}
+                  className={`flex w-full items-center justify-center gap-2 rounded-full bg-stone-900 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#D85834] ${focusRing}`}
                 >
+                  <Check size={16} />
                   Simpan Perubahan
                 </button>
               </div>
             </form>
-          </motion.aside>
-        )}
-      </AnimatePresence>
+          </aside>
+        </>
+      )}
     </>
   );
 }

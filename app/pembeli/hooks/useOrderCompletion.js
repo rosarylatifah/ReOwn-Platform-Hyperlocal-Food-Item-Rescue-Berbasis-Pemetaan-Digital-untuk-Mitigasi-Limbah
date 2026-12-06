@@ -1,73 +1,63 @@
-import { useEffect } from 'react';
-import { useCart } from '@/app/pembeli/context/cart';
-import { useNotification } from '@/app/context/notification';
+import { useEffect } from "react";
+import { useCart } from "@/app/pembeli/context/cart";
+import { useNotification } from "@/app/context/notification";
 
-// Batas waktu konfirmasi otomatis (dalam milidetik)
-// Misal: 24 jam = 24 * 60 * 60 * 1000 ms (bisa disesuaikan, misal 12 jam atau 2 jam untuk testing)
 const AUTO_COMPLETE_LIMIT_MS = 24 * 60 * 60 * 1000;
 
 export function useOrderCompletion() {
   const { orders, saveOrdersToStorage } = useCart();
   const { addNotification } = useNotification();
 
-  // 1. Logika Otomatis (Auto-Complete Timer Check)
+  // Auto-complete 24 jam hanya berjalan setelah penjual klik "Serah Terima Produk" (handedOver === true)
   useEffect(() => {
     if (!orders || orders.length === 0) return;
 
     let isUpdated = false;
-    const now = new Date().getTime();
+    const now = Date.now();
 
     const updatedOrders = orders.map((order) => {
-      // Hanya cek pesanan yang statusnya 'Dalam Proses'
-      if (order.status === 'Dalam Proses') {
-        const orderTimeSource = order.confirmDate || order.createdAt || order.orderDate;
-        const orderTimestamp = new Date(orderTimeSource).getTime();
+      const isAlreadyDone =
+        String(order?.status || "").toLowerCase() === "selesai" ||
+        order?.statusType === "completed";
 
-        // Jika waktu pesanan valid dan sudah melewati batas waktu 24 jam
-        if (!isNaN(orderTimestamp) && (now - orderTimestamp >= AUTO_COMPLETE_LIMIT_MS)) {
+      if (!isAlreadyDone && order?.handedOver && order?.handedOverAt) {
+        const handedOverTs = new Date(order.handedOverAt).getTime();
+
+        if (!Number.isNaN(handedOverTs) && now - handedOverTs >= AUTO_COMPLETE_LIMIT_MS) {
           isUpdated = true;
           return {
             ...order,
-            status: 'Selesai',
-            statusType: 'success',
-            completedAt: new Date().toLocaleString('id-ID', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit'
-            }),
-            isAutoCompleted: true // Marker bahwa ini diselesaikan otomatis oleh sistem
+            status: "Selesai",
+            statusType: "completed",
+            completedAt: order.completedAt || new Date().toISOString(),
+            isAutoCompleted: true,
           };
         }
       }
+
       return order;
     });
 
-    // Jika ada pesanan yang otomatis selesai, update ke storage
     if (isUpdated && saveOrdersToStorage) {
       saveOrdersToStorage(updatedOrders);
     }
   }, [orders, saveOrdersToStorage]);
 
-  // 2. Logika Manual (Klik Tombol "Pesanan Diterima")
+  // Pembeli klik "Pesanan Diterima" -> pastikan status Selesai & completedAt tercatat
   const handleConfirmCompletion = (orderId, productName) => {
     if (window.confirm(`Konfirmasi bahwa kamu telah menerima pesanan "${productName}"?`)) {
       const target = orders.find((o) => o.id === orderId);
+      const nowIso = new Date().toISOString();
 
       const updatedOrders = orders.map((order) => {
         if (order.id === orderId) {
           return {
             ...order,
-            status: 'Selesai',
-            statusType: 'success',
-            completedAt: new Date().toLocaleString('id-ID', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit'
-            })
+            status: "Selesai",
+            statusType: "completed",
+            receivedByBuyer: true,
+            receivedAt: nowIso,
+            completedAt: order.completedAt || nowIso,
           };
         }
         return order;
@@ -76,16 +66,16 @@ export function useOrderCompletion() {
       if (saveOrdersToStorage) {
         saveOrdersToStorage(updatedOrders);
       } else {
-        localStorage.setItem('reown_orders', JSON.stringify(updatedOrders));
+        localStorage.setItem("reown_orders", JSON.stringify(updatedOrders));
         window.location.reload();
       }
 
       addNotification({
-        role: 'penjual',
-        title: 'Pesanan Selesai!',
-        message: `${target?.buyerName || 'Pembeli'} telah mengonfirmasi penerimaan ${productName}.`,
-        type: 'success',
-        link: '/penjual/pesanan?tab=Selesai'
+        role: "penjual",
+        title: "Pesanan Selesai!",
+        message: `${target?.buyerName || "Pembeli"} telah mengonfirmasi penerimaan ${productName}.`,
+        type: "success",
+        link: "/penjual/pesanan?tab=Selesai",
       });
 
       alert(`Terima kasih! Pesanan ${productName} telah diselesaikan.`);
@@ -93,6 +83,6 @@ export function useOrderCompletion() {
   };
 
   return {
-    handleConfirmCompletion
+    handleConfirmCompletion,
   };
 }

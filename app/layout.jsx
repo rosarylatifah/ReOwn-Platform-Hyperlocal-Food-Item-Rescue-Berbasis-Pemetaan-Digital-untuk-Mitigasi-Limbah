@@ -2,7 +2,7 @@ import { DM_Sans } from "next/font/google";
 import { ProductsProvider } from "@/lib/productsStore";
 import { AuthProvider } from "@/lib/auth";
 import { CartProvider } from "@/lib/cart";
-import { ProfileProvider } from "@/lib/ProfileContext";
+import { ProfileProvider } from "@/app/context/profile";
 import { OrdersProvider } from "@/lib/ordersStore";
 import CartDrawer from "@/components/cart/CartDrawer";
 import "./globals.css";
