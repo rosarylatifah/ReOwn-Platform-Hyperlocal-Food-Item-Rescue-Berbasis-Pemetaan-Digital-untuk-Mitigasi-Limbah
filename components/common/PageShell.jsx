@@ -17,7 +17,7 @@ function PageBackdrop() {
   );
 }
 
-export default function PageShell({ title, desc, width = "prose", pattern = false, children }) {
+export default function PageShell({ title, desc, width = "prose", pattern = false, bare = false, children }) {
   return (
     <>
       {/* Pita oranye di belakang navbar, sama seperti hero di landing page */}
@@ -32,7 +32,7 @@ export default function PageShell({ title, desc, width = "prose", pattern = fals
           <SectionHeading title={title} desc={desc} />
           <div
             className={
-              pattern
+              pattern && !bare
                 ? "mt-10 rounded-[22px] bg-white/80 p-6 shadow-[0_12px_30px_rgba(120,70,30,0.10)] ring-1 ring-stone-100 backdrop-blur-sm md:p-10"
                 : "mt-10"
             }

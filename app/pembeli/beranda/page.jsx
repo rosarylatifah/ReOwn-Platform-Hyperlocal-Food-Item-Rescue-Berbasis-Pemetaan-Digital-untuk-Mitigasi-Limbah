@@ -139,7 +139,7 @@ export default function BuyerDashboard() {
       </section>
 
       {/* AREA PRODUK: gradasi krem → krem kuning mulai dari sini */}
-      <div className="relative bg-[linear-gradient(to_bottom,#FFF7E9_0%,#fcecd2_25%,#FFE8B0_100%)] pb-16 pt-12 md:pt-16">
+      <div className="relative pb-16 pt-12 md:pt-16">
         {/* Dekorasi lembut di belakang produk */}
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(#E4CFB2_1.3px,transparent_1.3px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)]" />
