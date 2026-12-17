@@ -34,6 +34,7 @@ export default function HubungiPage() {
 
   return (
     <PageShell
+      pattern
       width="wide"
       title="Hubungi kami"
       desc="Punya pertanyaan, saran, atau kendala saat memakai ReOwn? Kami senang mendengarnya."

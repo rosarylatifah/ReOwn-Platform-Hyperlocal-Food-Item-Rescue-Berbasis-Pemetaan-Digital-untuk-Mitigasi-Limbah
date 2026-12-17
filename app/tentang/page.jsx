@@ -30,6 +30,7 @@ const values = [
 export default function TentangPage() {
   return (
     <PageShell
+      pattern
       width="wide"
       title="Tentang kami"
       desc="ReOwn lahir dari ide sederhana: setiap barang berhak mendapat kesempatan kedua."

@@ -201,8 +201,8 @@ export function AuthProvider({ children }) {
       storeName: found.storeName || `${found.nama}'s Store`,
       role: found.role || "pembeli",
     };
-    localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
-    setAdminUser(session);
+    startSession(session);
+    return { ok: true, role: session.role, user: session };
   }, []);
 
   const adminLogin = useCallback(async ({ email, password }) => {

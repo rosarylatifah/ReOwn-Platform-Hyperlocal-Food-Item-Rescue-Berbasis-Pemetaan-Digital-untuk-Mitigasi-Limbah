@@ -49,6 +49,7 @@ export default function FaqPage() {
 
   return (
     <PageShell
+      pattern
       title="Pertanyaan umum"
       desc="Jawaban singkat untuk hal-hal yang paling sering ditanyakan tetangga ReOwn."
     >
