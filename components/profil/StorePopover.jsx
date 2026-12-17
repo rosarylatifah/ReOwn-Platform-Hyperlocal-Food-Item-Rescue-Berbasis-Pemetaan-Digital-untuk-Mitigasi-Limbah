@@ -3,8 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MapPin, ChevronRight, Package } from 'lucide-react';
-import { useProfile } from '@/lib/ProfileContext';
-import { areaOf } from '@/lib/pembeli/locationPrivacy';
+import { useProfile } from '@/app/context/profile';
+import { areaOf } from '@/lib/locationPrivacy';
 
 export default function StorePopover({ store, onClose, positionStyle }) {
   const router = useRouter();

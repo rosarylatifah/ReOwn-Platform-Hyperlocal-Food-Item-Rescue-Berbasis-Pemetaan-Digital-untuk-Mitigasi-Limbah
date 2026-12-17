@@ -2,9 +2,9 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useOrders } from '@/lib/ordersStore';
-import { useProfile } from '@/lib/ProfileContext';
+import { useProfile } from '@/app/context/profile';
 import { useNotification } from '@/app/context/notification';
-import { areaOf } from '@/lib/pembeli/locationPrivacy';
+import { areaOf } from '@/lib/locationPrivacy';
 
 const CartContext = createContext();
 

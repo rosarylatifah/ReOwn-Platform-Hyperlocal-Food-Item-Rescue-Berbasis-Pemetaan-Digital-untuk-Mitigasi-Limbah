@@ -1,20 +1,41 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import { LocationProvider } from "@/lib/locationStore";
 import { ChatProvider } from "@/app/context/chat";
-import { ProfileDrawerProvider } from "@/lib/ProfileDrawer";
-import ProfileDrawer from "@/components/profil/ProfileDrawer";
 import { NotificationProvider } from "@/app/context/notification";
+import ProfileDrawer from "@/components/profil/ProfileDrawer";
+
+function SellerAuthGuard({ children }) {
+  const { user, hydrated } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!user) {
+      const next = encodeURIComponent(pathname || "/penjual/beranda");
+      router.replace(`/masuk?next=${next}`);
+    }
+  }, [hydrated, user, pathname, router]);
+
+  if (!hydrated || !user) return null;
+  return children;
+}
 
 export default function SellerLayout({ children }) {
   return (
-    <NotificationProvider>
-      <ChatProvider>
-        <ProfileDrawerProvider>
-          <ProfileDrawer />
-          <main className="min-h-screen bg-[#FFF7E9]">{children}</main>
-        </ProfileDrawerProvider>
-      </ChatProvider>
-    </NotificationProvider>
+    <SellerAuthGuard>
+      <LocationProvider>
+        <NotificationProvider>
+          <ChatProvider>
+            <ProfileDrawer />
+            <main className="min-h-screen bg-[#FFF7E9]">{children}</main>
+          </ChatProvider>
+        </NotificationProvider>
+      </LocationProvider>
+    </SellerAuthGuard>
   );
 }

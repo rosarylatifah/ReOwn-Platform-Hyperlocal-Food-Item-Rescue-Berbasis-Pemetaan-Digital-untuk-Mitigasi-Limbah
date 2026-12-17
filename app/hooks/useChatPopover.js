@@ -41,6 +41,10 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     role,
     pendingChatId,
     clearPending,
+    getBlockStatus,
+    blockUser,
+    unblockUser,
+    reportChat,
   } = useChat();
 
   const [internalActiveChatId, setInternalActiveChatId] = useState(null);
@@ -70,6 +74,11 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   const [pendingDeleteTarget, setPendingDeleteTarget] = useState(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
 
+  const [reportTarget, setReportTarget] = useState(null);
+  const [blockTarget, setBlockTarget] = useState(null);
+  const [unblockTarget, setUnblockTarget] = useState(null);
+  const [toastNotice, setToastNotice] = useState("");
+
   const fileInputRef = useRef(null);
   const bottomRef = useRef(null);
   const longPressTimerRef = useRef(null);
@@ -79,6 +88,31 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   const activeChatId = pendingChatId || externalActiveChatId || internalActiveChatId;
   const messages = activeChatId ? allMessages[activeChatId] || [] : [];
   const currentChat = chats.find((c) => c.id === activeChatId);
+
+  const currentBlockStatus = useMemo(
+    () =>
+      getBlockStatus(
+        activeChatId,
+        currentChat?.title || currentChat?.storeName || currentChat?.buyerName || ""
+      ),
+    [getBlockStatus, activeChatId, currentChat]
+  );
+
+  const showToast = useCallback((msg) => {
+    setToastNotice(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastNotice) return;
+    const t = setTimeout(() => setToastNotice(""), 2400);
+    return () => clearTimeout(t);
+  }, [toastNotice]);
+
+  useEffect(() => {
+    setReportTarget(null);
+    setBlockTarget(null);
+    setUnblockTarget(null);
+  }, [activeChatId, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -260,6 +294,15 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     if (e) e.preventDefault();
     if (!activeChatId) return;
 
+    if (currentBlockStatus.isBlocked) {
+      showToast(
+        currentBlockStatus.blockedByOther
+          ? "Anda tidak dapat mengirim pesan kepada pengguna ini saat ini."
+          : "Pesan tidak dapat dikirim karena kontak diblokir."
+      );
+      return null;
+    }
+
     if (customPayload) {
       const createdId = sendMessage(activeChatId, customPayload);
       setShowAttachmentMenu(false);
@@ -269,16 +312,50 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     const trimmed = inputMessage.trim();
     if (!trimmed && !draftImage) return;
 
-    sendMessage(activeChatId, {
+    const id = sendMessage(activeChatId, {
       text: trimmed,
       image: draftImage,
       imageName: draftImageName,
       viewOnce: draftImage ? viewOnce : false,
     });
     resetComposer();
+    return id;
+  };
+
+  const openBlockOrUnblockModal = (target) => {
+    if (currentBlockStatus.blockedByMe) {
+      setUnblockTarget(target);
+      setBlockTarget(null);
+      return;
+    }
+    setBlockTarget(target);
+    setUnblockTarget(null);
+  };
+
+  const handleConfirmBlock = (target) => {
+    if (!target) return;
+    blockUser({ chatId: target.chatId, targetName: target.chatTitle });
+    setShowAttachmentMenu(false);
+    setEditingMsgId(null);
+    setBlockTarget(null);
+    showToast(`${target.chatTitle || "Pengguna"} diblokir.`);
+  };
+
+  const handleConfirmUnblock = (target) => {
+    if (!target) return;
+    unblockUser({ chatId: target.chatId, targetName: target.chatTitle });
+    setUnblockTarget(null);
+    showToast(`Blokir ${target.chatTitle || "pengguna"} dibuka.`);
+  };
+
+  const handleSubmitReport = (payload) => {
+    reportChat(payload);
+    setReportTarget(null);
+    showToast("Report terkirim.");
   };
 
   const handleImageUpload = async (e) => {
+    if (currentBlockStatus.isBlocked) return;
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -293,7 +370,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   };
 
   const sendInstantLocation = async () => {
-    if (!activeChatId) return;
+    if (!activeChatId || currentBlockStatus.isBlocked) return;
     setSendingLocation(true);
     const coords = await getCurrentPositionSafe();
     handleSend(null, {
@@ -309,7 +386,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   };
 
   const startTimedLocationShare = async (minutesValue) => {
-    if (!activeChatId) return;
+    if (!activeChatId || currentBlockStatus.isBlocked) return;
     const parsedMinutes = Number(minutesValue);
     if (!parsedMinutes || parsedMinutes <= 0) {
       alert("Masukkan durasi waktu (menit) lebih dari 0 ya.");
@@ -342,6 +419,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   };
 
   const handleSelectLocationOption = (mode) => {
+    if (currentBlockStatus.isBlocked) return;
     setShowAttachmentMenu(false);
     setPendingLocationMode(mode);
     const alreadyGranted = localStorage.getItem(LOCATION_CONSENT_KEY) === "true";
@@ -465,7 +543,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   };
 
   const startEditMessage = (msg) => {
-    if (!msg || msg.sender !== role || !msg.text) return;
+    if (currentBlockStatus.isBlocked || !msg || msg.sender !== role || !msg.text) return;
     setEditingMsgId(msg.id);
     setEditDraftText(msg.text || "");
     setActionMenuMsg(null);
@@ -513,6 +591,20 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     activeChatId,
     currentChat,
     messages,
+    blockedByMe: currentBlockStatus.blockedByMe,
+    blockedByOther: currentBlockStatus.blockedByOther,
+    isCurrentChatBlocked: currentBlockStatus.isBlocked,
+    reportTarget,
+    setReportTarget,
+    blockTarget,
+    setBlockTarget,
+    unblockTarget,
+    setUnblockTarget,
+    toastNotice,
+    openBlockOrUnblockModal,
+    handleConfirmBlock,
+    handleConfirmUnblock,
+    handleSubmitReport,
     searchQuery,
     setSearchQuery,
     inputMessage,

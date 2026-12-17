@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import StatusDot from "@/components/ui/StatusDot";
 import { fraunces } from "@/lib/fonts";
-import { useNearbyCount } from "@/lib/pembeli/useNearbyCount";
+import { useNearbyCount } from "@/app/pembeli/hooks/useNearbyCount";
 
 // TODO: ganti dengan data asli (mis. getMonthlyRescuedCount / hitungan harian)
 const RESCUED_TODAY = 42;

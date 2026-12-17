@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getSharedProducts } from "@/lib/pembeli/productHelper";
-import { approxLocation } from "@/lib/pembeli/locationPrivacy";
+import { getSharedProducts } from "@/lib/productHelper";
+import { approxLocation } from "@/lib/locationPrivacy";
 
 const distKm = (aLat, aLng, bLat, bLng) => {
   const R = 6371;

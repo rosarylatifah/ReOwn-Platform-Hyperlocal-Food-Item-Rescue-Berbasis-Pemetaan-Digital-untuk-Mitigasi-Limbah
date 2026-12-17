@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getSharedProducts } from "@/lib/pembeli/productHelper";
+import { getSharedProducts } from "@/lib/productHelper";
 
 export function useProductCount() {
   const [n, setN] = useState(null);

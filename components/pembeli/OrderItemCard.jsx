@@ -64,9 +64,16 @@ export default function OrderItemCard({ item, onSelectOrder, onCancelOrder, onRe
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <span className="text-[11px] font-bold uppercase text-[#D85834]">
-            {item.id}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase text-[#D85834]">
+              {item.id}
+            </span>
+            {item.handedOver && (
+              <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">
+                Sudah Diserahkan
+              </span>
+            )}
+          </div>
           <h3 className={`${fraunces.className} m-0 text-lg font-extrabold leading-tight text-stone-900`}>
             {item.productName || item.name}
           </h3>

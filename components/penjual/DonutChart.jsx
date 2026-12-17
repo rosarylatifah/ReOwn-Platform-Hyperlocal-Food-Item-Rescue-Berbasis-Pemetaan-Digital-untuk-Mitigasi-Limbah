@@ -1,119 +1,60 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
 import { Doughnut } from "react-chartjs-2";
+import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { fraunces } from "@/lib/fonts";
-import { useOrders } from "@/lib/ordersStore";
+import { useRescueDonut, toIsoDate } from "@/app/penjual/hooks/useRescueDonut";
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
-const LIST_BULAN = [
-  { value: "all", label: "Semua Bulan" },
-  { value: "0", label: "Januari" },
-  { value: "1", label: "Februari" },
-  { value: "2", label: "Maret" },
-  { value: "3", label: "April" },
-  { value: "4", label: "Mei" },
-  { value: "5", label: "Juni" },
-  { value: "6", label: "Juli" },
-  { value: "7", label: "Agustus" },
-  { value: "8", label: "September" },
-  { value: "9", label: "Oktober" },
-  { value: "10", label: "November" },
-  { value: "11", label: "Desember" },
-];
-
 export default function DonutChart() {
-  const { orders } = useOrders();
-  const [activeCategory, setActiveCategory] = useState("food");
+  const {
+    activeCategory,
+    setActiveCategory,
+    pickedDate,
+    calendarOpen,
+    viewYear,
+    setViewYear,
+    viewMonth,
+    setViewMonth,
+    pickerWrapRef,
+    yearOptions,
+    calendarCells,
+    todayIso,
+    infoPeriode,
+    openCalendarPopup,
+    handleSelectDay,
+    handlePrevMonth,
+    handleNextMonth,
+    foodCount,
+    itemCount,
+    sumAll,
+    foodPercentage,
+    itemPercentage,
+    bulanPenuh,
+    hariSingkat,
+  } = useRescueDonut();
 
-  // 📅 State untuk filter Tanggal, Bulan, dan Tahun
-  const [selectedTanggal, setSelectedTanggal] = useState("all"); // 'all' atau '1' - '31'
-  const [selectedBulan, setSelectedBulan] = useState(String(new Date().getMonth())); // Default bulan sekarang
-  const [selectedTahun, setSelectedTahun] = useState(String(new Date().getFullYear())); // Default tahun sekarang
-
-  // 🔍 Fungsi helper untuk membaca berbagai format tanggal pesanan
-  const parseOrderDate = (dateStr) => {
-    if (!dateStr) return null;
-    
-    // Coba parse langsung jika format standar (ISO / YYYY-MM-DD)
-    let d = new Date(dateStr);
-    if (!isNaN(d.getTime())) return d;
-
-    // Jika format lokal teks (contoh: "7 Nov 2026, 16.18" atau "7 Nov 2026")
-    const monthsMap = {
-      jan: 0, feb: 1, mar: 2, apr: 3, mei: 4, jun: 5,
-      jul: 6, agu: 7, sep: 8, okt: 9, nov: 10, des: 11
-    };
-
-    const cleanStr = dateStr.toLowerCase();
-    for (const [mName, mIndex] of Object.entries(monthsMap)) {
-      if (cleanStr.includes(mName)) {
-        // Ekstrak angka dari string (cari tanggal dan tahun)
-        const numbers = cleanStr.match(/\d+/g);
-        if (numbers && numbers.length >= 2) {
-          const day = parseInt(numbers[0], 10);
-          const year = parseInt(numbers.find(num => num.length === 4) || new Date().getFullYear(), 10);
-          return new Date(year, mIndex, day);
-        }
-      }
-    }
-    return null;
-  };
-
-  // 🔍 Filter pesanan berstatus "Selesai" berdasarkan Tanggal, Bulan, & Tahun
-  const completedOrders = orders.filter((order) => {
-    const isCompleted = (order.status || "").toLowerCase() === "selesai";
-    if (!isCompleted) return false;
-
-    const orderDateStr = order.completedAt || order.createdAt || order.orderDate;
-    const orderDate = parseOrderDate(orderDateStr);
-    
-    // Jika tanggal tidak valid, lewati agar tidak error
-    if (!orderDate) return false;
-
-    const matchTahun = orderDate.getFullYear().toString() === selectedTahun;
-    const matchBulan = selectedBulan === "all" || orderDate.getMonth().toString() === selectedBulan;
-    const matchTanggal = selectedTanggal === "all" || orderDate.getDate().toString() === selectedTanggal;
-
-    return matchTahun && matchBulan && matchTanggal;
-  });
-
-  let totalFood = 0;
-  let totalItem = 0;
-
-  completedOrders.forEach((order) => {
-    const qty = Number(order.quantity) || 1;
-    const category = (order.category || "").toLowerCase();
-
-    if (category.includes("makanan") || category.includes("food")) {
-      totalFood += qty;
-    } else {
-      totalItem += qty;
-    }
-  });
-
-  // Jika pada tanggal/bulan tersebut tidak ada data sama sekali, tampilkan 0 (bukan data dummy statis lagi)
-  const foodCount = totalFood;
-  const itemCount = totalItem;
-  const totalCount = foodCount + itemCount > 0 ? foodCount + itemCount : 1; // Mencegah pembagian dengan nol
-
-  const foodPercentage = Math.round((foodCount / totalCount) * 100);
-  const itemPercentage = Math.round((itemCount / totalCount) * 100);
+  const isFoodSelected = activeCategory === "food";
 
   const data = {
     labels: ["Makanan Terselamatkan", "Barang Terselamatkan"],
     datasets: [
       {
-        data: [foodCount > 0 ? foodCount : 0.001, itemCount > 0 ? itemCount : 0.001], // Biar chart tidak error kalau kosong
-        backgroundColor: [
-          "#D95A36", // 🍊 Oranye untuk Makanan
-          "#22C55E", // 🍏 Hijau untuk Barang
+        data: [
+          sumAll > 0 ? foodCount || 0.0001 : 0.0001,
+          sumAll > 0 ? itemCount || 0.0001 : 0.0001,
         ],
-        borderColor: ["#FFFFFF", "#FFFFFF"],
-        borderWidth: 3,
-        hoverOffset: 8,
+        backgroundColor: ["#FF5A36", "#00C46A"],
+        borderColor: [
+          isFoodSelected ? "#FFD5CA" : "#FFFFFF",
+          !isFoodSelected ? "#C6F6DF" : "#FFFFFF",
+        ],
+        borderWidth: [isFoodSelected ? 5 : 2.5, !isFoodSelected ? 5 : 2.5],
+        offset: [isFoodSelected ? 10 : 0, !isFoodSelected ? 10 : 0],
+        hoverOffset: 12,
       },
     ],
   };
@@ -123,87 +64,172 @@ export default function DonutChart() {
     maintainAspectRatio: false,
     plugins: {
       legend: { display: false },
-      tooltip: { enabled: true },
+      tooltip: {
+        enabled: true,
+        position: "average",
+        xAlign: "center",
+        yAlign: "top",
+        caretPadding: 26,
+        backgroundColor: "#1C1917",
+        titleColor: "#FFFFFF",
+        bodyColor: "#F5F5F4",
+        padding: 10,
+        cornerRadius: 10,
+        callbacks: {
+          label: (ctx) => {
+            const idx = ctx.dataIndex;
+            const val = idx === 0 ? foodCount : itemCount;
+            const pct = idx === 0 ? foodPercentage : itemPercentage;
+            const unit = idx === 0 ? "porsi" : "item";
+            return ` ${ctx.label}: ${val} ${unit} (${pct}%)`;
+          },
+        },
+      },
     },
-    cutout: "70%",
-    onClick: (event, elements) => {
+    cutout: "74%",
+    onClick: (_event, elements) => {
       if (elements && elements.length > 0) {
         setActiveCategory(elements[0].index === 0 ? "food" : "item");
       }
     },
   };
 
-  const namaBulanAktif = selectedBulan === "all" 
-    ? "Semua Bulan" 
-    : LIST_BULAN.find(b => b.value === selectedBulan)?.label || "";
-
-  const infoPeriode = selectedTanggal === "all"
-    ? `${namaBulanAktif} ${selectedTahun}`
-    : `Tgl ${selectedTanggal} ${namaBulanAktif} ${selectedTahun}`;
+  const accentHex = isFoodSelected ? "#FF5A36" : "#00C46A";
 
   return (
     <div className="flex h-full flex-col justify-between rounded-[22px] bg-white p-6 shadow-[0_12px_30px_rgba(120,70,30,0.08)] ring-1 ring-stone-100">
       <div>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className={`${fraunces.className} text-lg font-extrabold uppercase tracking-tight text-stone-900`}>
               Rasio Penyelamatan
             </h3>
             <p className="mt-0.5 text-xs text-stone-500">
-              Akumulasi otomatis dari pesanan Selesai.
+              Akumulasi otomatis real-time dari pesanan Selesai.
             </p>
           </div>
 
-          {/* 🔽 DROPDOWN FILTER TANGGAL, BULAN, & TAHUN */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Dropdown Tanggal (1 - 31) */}
-            <select
-              value={selectedTanggal}
-              onChange={(e) => setSelectedTanggal(e.target.value)}
-              className="rounded-xl border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-bold text-stone-700 shadow-sm focus:border-[#D95A36] focus:outline-none"
-            >
-              <option value="all">Semua Tgl</option>
-              {Array.from({ length: 31 }, (_, i) => (
-                <option key={i + 1} value={String(i + 1)}>
-                  {i + 1}
-                </option>
-              ))}
-            </select>
+          <div ref={pickerWrapRef} className="relative flex items-center">
+            <div className="inline-flex items-center overflow-hidden rounded-xl border border-stone-300 bg-white shadow-2xs">
+              <button
+                type="button"
+                onClick={openCalendarPopup}
+                className="flex cursor-pointer items-center px-3 py-1.5 text-xs font-bold text-stone-800 hover:bg-stone-50"
+              >
+                <span>{infoPeriode}</span>
+              </button>
 
-            {/* Dropdown Bulan */}
-            <select
-              value={selectedBulan}
-              onChange={(e) => setSelectedBulan(e.target.value)}
-              className="rounded-xl border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-bold text-stone-700 shadow-sm focus:border-[#D95A36] focus:outline-none"
-            >
-              {LIST_BULAN.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
+              <button
+                type="button"
+                onClick={openCalendarPopup}
+                aria-label="Buka kalender"
+                title="Buka kalender"
+                className="flex cursor-pointer items-center justify-center border-l border-stone-300 bg-stone-100 px-2.5 py-1.5 text-stone-700 transition hover:bg-orange-50 hover:text-[#FF5A36]"
+              >
+                <Calendar size={14} />
+              </button>
+            </div>
 
-            {/* Dropdown Tahun */}
-            <select
-              value={selectedTahun}
-              onChange={(e) => setSelectedTahun(e.target.value)}
-              className="rounded-xl border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-bold text-stone-700 shadow-sm focus:border-[#D95A36] focus:outline-none"
-            >
-              <option value="2025">2025</option>
-              <option value="2026">2026</option>
-              <option value="2027">2027</option>
-            </select>
+            {calendarOpen && (
+              <div
+                role="dialog"
+                aria-label="Kalender tanggal"
+                className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-stone-200 bg-white p-3 shadow-xl"
+              >
+                <div className="mb-2.5 flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    onClick={handlePrevMonth}
+                    aria-label="Bulan sebelumnya"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-stone-600 hover:bg-stone-100"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={String(viewMonth)}
+                      onChange={(e) => setViewMonth(Number(e.target.value))}
+                      aria-label="Bulan di kalender"
+                      className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs font-bold text-stone-800 focus:border-[#FF5A36] focus:outline-none"
+                    >
+                      {bulanPenuh.map((nama, idx) => (
+                        <option key={nama} value={String(idx)}>
+                          {nama}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={String(viewYear)}
+                      onChange={(e) => setViewYear(Number(e.target.value))}
+                      aria-label="Tahun di kalender"
+                      className="rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs font-bold text-stone-800 focus:border-[#FF5A36] focus:outline-none"
+                    >
+                      {yearOptions.map((yr) => (
+                        <option key={yr} value={String(yr)}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleNextMonth}
+                    aria-label="Bulan berikutnya"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-stone-600 hover:bg-stone-100"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+
+                <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-bold text-stone-700">
+                  {hariSingkat.map((h) => (
+                    <div key={h} className="py-1">
+                      {h}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-0.5 text-center text-xs">
+                  {calendarCells.map((cell, idx) => {
+                    const cellIso = toIsoDate(cell.dateObj);
+                    const isSelected = pickedDate === cellIso;
+                    const isToday = todayIso === cellIso;
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleSelectDay(cell.dateObj)}
+                        className={`h-7 w-full rounded-lg text-xs transition ${
+                          isSelected
+                            ? "bg-[#FF5A36] font-bold text-white shadow-2xs"
+                            : isToday
+                              ? "bg-[#FFE9E2] font-bold text-[#FF5A36]"
+                              : cell.inMonth
+                                ? "font-medium text-stone-800 hover:bg-stone-100"
+                                : "text-stone-300 hover:bg-stone-50"
+                        }`}
+                      >
+                        {cell.day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Toggle Kategori Makanan / Barang */}
-        <div className="flex items-center gap-2 mb-2">
+        <div className="mb-2 flex items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveCategory("food")}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition-all ${
-              activeCategory === "food"
-                ? "bg-[#D95A36] text-white shadow-sm"
+            className={`cursor-pointer rounded-full px-3.5 py-1 text-xs font-bold transition-all ${
+              isFoodSelected
+                ? "bg-[#FFE9E2] text-[#FF5A36] ring-2 ring-[#FFD5CA]"
                 : "bg-stone-100 text-stone-600 hover:bg-stone-200"
             }`}
           >
@@ -212,9 +238,9 @@ export default function DonutChart() {
           <button
             type="button"
             onClick={() => setActiveCategory("item")}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition-all ${
-              activeCategory === "item"
-                ? "bg-[#22C55E] text-white shadow-sm"
+            className={`cursor-pointer rounded-full px-3.5 py-1 text-xs font-bold transition-all ${
+              !isFoodSelected
+                ? "bg-[#E3FAEF] text-[#00A859] ring-2 ring-[#C6F6DF]"
                 : "bg-stone-100 text-stone-600 hover:bg-stone-200"
             }`}
           >
@@ -223,35 +249,40 @@ export default function DonutChart() {
         </div>
       </div>
 
-      {/* Donut Chart Container */}
-      <div className="relative my-2 flex h-[190px] w-full items-center justify-center">
-        <Doughnut data={data} options={options} />
-
-        {/* Teks Dinamis di Tengah Donut */}
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+      <div className="relative my-3 flex h-[210px] w-full items-center justify-center">
+        <div className="pointer-events-none relative z-10 flex flex-col items-center justify-center rounded-2xl bg-white/90 px-3 py-1.5 backdrop-blur-[1px]">
           <span
             className="text-3xl font-black transition-all"
-            style={{ color: activeCategory === "food" ? "#D95A36" : "#22C55E" }}
+            style={{ color: accentHex }}
           >
-            {foodCount + itemCount === 0 ? "0%" : (activeCategory === "food" ? `${foodPercentage}%` : `${itemPercentage}%`)}
+            {sumAll === 0 ? "0%" : isFoodSelected ? `${foodPercentage}%` : `${itemPercentage}%`}
           </span>
           <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-            {activeCategory === "food" ? "Porsi Makanan" : "Item Barang"}
+            {isFoodSelected ? "Porsi Makanan" : "Item Barang"}
           </span>
+        </div>
+
+        <div className="absolute inset-0 z-20">
+          <Doughnut data={data} options={options} />
         </div>
       </div>
 
-      {/* Kotak Informasi Detail Bawah */}
-      <div className="mt-4 rounded-xl border border-stone-100 bg-[#FFF7E9] p-3 text-center">
-        {activeCategory === "food" ? (
+      <div
+        className="mt-4 rounded-xl p-3 text-center transition-all"
+        style={{
+          backgroundColor: isFoodSelected ? "#FFF4F0" : "#EEFCF4",
+          border: `1px solid ${isFoodSelected ? "#FFD5CA" : "#C6F6DF"}`,
+        }}
+      >
+        {isFoodSelected ? (
           <p className="text-xs font-medium text-stone-700">
             Total Makanan ({infoPeriode}):{" "}
-            <strong className="text-sm font-bold text-[#D95A36]">{foodCount} Porsi</strong>
+            <strong className="text-sm font-bold text-[#FF5A36]">{foodCount} Porsi</strong>
           </p>
         ) : (
           <p className="text-xs font-medium text-stone-700">
             Total Barang ({infoPeriode}):{" "}
-            <strong className="text-sm font-bold text-[#22C55E]">{itemCount} Item</strong>
+            <strong className="text-sm font-bold text-[#00C46A]">{itemCount} Item</strong>
           </p>
         )}
       </div>

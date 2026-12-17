@@ -1,8 +1,8 @@
 "use client";
 
 import { useChat } from '@/app/context/chat';
-import { useProfile } from '@/lib/ProfileContext';
-import { areaOf } from '@/lib/pembeli/locationPrivacy';
+import { useProfile } from '@/app/context/profile';
+import { areaOf } from '@/lib/locationPrivacy';
 
 // Field kosong -> "-"
 const orDash = (v) => {

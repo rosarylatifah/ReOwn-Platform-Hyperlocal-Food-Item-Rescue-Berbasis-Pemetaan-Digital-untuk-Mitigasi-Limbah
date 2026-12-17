@@ -7,7 +7,7 @@ import Reveal from '@/components/ui/Reveal';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { fraunces, gochiHand } from '@/lib/fonts';
 import { slides } from '@/lib/pembeli/dashboardData';
-import { getSharedProducts } from '@/lib/pembeli/productHelper';
+import { getSharedProducts } from '@/lib/productHelper';
 import { useCart } from '@/app/pembeli/context/cart';
 import ProductCard from '@/components/pembeli/ProductCard';
 import ProductDetail from '@/components/pembeli/ProductDetail';

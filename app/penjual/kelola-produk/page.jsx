@@ -1,9 +1,20 @@
 "use client";
 
-import React from 'react';
-import { Plus, Image as ImageIcon } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
+import { Plus, ChevronDown, Image as ImageIcon, ShieldAlert, AlertTriangle } from 'lucide-react';
 import SellerNavbar from '@/components/penjual/SellerNavbar';
-import ProductCard from '@/components/penjual/ProductCard';
+import ProductCard, {
+  isProductActive,
+  isProductInactive,
+  isAdminTakenDown,
+  isProductExpired,
+  isProductTakenDown,
+  getEffectiveUrgency,
+  getProductSortRank,
+  getUrgencySortRank,
+  getNearestExpiryMs,
+} from '@/components/penjual/ProductCard';
 import AddProductModal from '@/components/penjual/AddProductModal';
 import StatusDot from '@/components/ui/StatusDot';
 import { fraunces, gochiHand } from '@/lib/fonts';
@@ -11,6 +22,13 @@ import { useProductManager } from '@/app/penjual/hooks/useProductManager';
 import { useNotification } from '@/app/context/notification';
 
 export default function SellerProductsPage() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const [selectedUrgency, setSelectedUrgency] = useState('all');
+  const [selectedStatus, setSelectedStatus] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
   const {
     myProducts,
     isModalOpen,
@@ -24,28 +42,130 @@ export default function SellerProductsPage() {
     setHoveredAddBtn,
     handleOpenAddModal,
     handleOpenEditModal,
+    handleToggleProductStatus,
     handleDelete: originalHandleDelete,
     handleSubmitProduct: originalHandleSubmit,
   } = useProductManager();
 
   const { addNotification } = useNotification();
 
-  // 1. Wrapper untuk Tambah / Edit Produk
+  useEffect(() => {
+    const syncClock = () => setNowMs(Date.now());
+    syncClock();
+    const timer = setInterval(syncClock, 15_000);
+    const onFocusOrVis = () => {
+      if (document.visibilityState === 'visible') syncClock();
+    };
+    window.addEventListener('focus', onFocusOrVis);
+    document.addEventListener('visibilitychange', onFocusOrVis);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocusOrVis);
+      document.removeEventListener('visibilitychange', onFocusOrVis);
+    };
+  }, []);
+
+  useEffect(() => {
+    const qCat = String(searchParams?.get('category') || '').toLowerCase();
+    if (qCat === 'food' || qCat === 'makanan') {
+      setSelectedCategory('Makanan');
+    } else if (qCat === 'item' || qCat === 'barang') {
+      setSelectedCategory('Barang');
+    } else {
+      setSelectedCategory('all');
+    }
+  }, [searchParams]);
+
+  const handleCategoryChange = (e) => {
+    const val = e.target.value;
+    setSelectedCategory(val);
+    if (val === 'Makanan') {
+      router.replace('?category=food', { scroll: false });
+    } else if (val === 'Barang') {
+      router.replace('?category=item', { scroll: false });
+    } else {
+      router.replace('?', { scroll: false });
+    }
+  };
+
+  const sortedFilteredProducts = useMemo(() => {
+    const list = myProducts.filter((item) => {
+      const catMatch =
+        selectedCategory === 'all' ||
+        String(item.category || '').toLowerCase() === selectedCategory.toLowerCase();
+      if (!catMatch) return false;
+
+      if (selectedStatus === 'active') {
+        if (!isProductActive(item, nowMs)) return false;
+      } else if (selectedStatus === 'inactive') {
+        if (!isProductInactive(item, nowMs)) return false;
+      } else if (selectedStatus === 'admin_takedown') {
+        if (isProductExpired(item, nowMs) || !isAdminTakenDown(item)) return false;
+      } else if (selectedStatus === 'expired_takedown') {
+        if (!isProductExpired(item, nowMs)) return false;
+      }
+
+      if (selectedUrgency !== 'all') {
+        const eff = getEffectiveUrgency(item, nowMs).toLowerCase();
+        if (eff !== selectedUrgency.toLowerCase()) return false;
+      }
+
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      const rankA = getProductSortRank(a, nowMs);
+      const rankB = getProductSortRank(b, nowMs);
+      if (rankA !== rankB) return rankA - rankB;
+
+      const urgA = getUrgencySortRank(a, nowMs);
+      const urgB = getUrgencySortRank(b, nowMs);
+      if (urgA !== urgB) return urgA - urgB;
+
+      const expA = getNearestExpiryMs(a);
+      const expB = getNearestExpiryMs(b);
+      if (expA !== expB) return expA - expB;
+
+      return Number(b.id || 0) - Number(a.id || 0);
+    });
+  }, [myProducts, selectedCategory, selectedStatus, selectedUrgency, nowMs]);
+
+  const regularProducts = useMemo(
+    () => sortedFilteredProducts.filter((item) => !isProductTakenDown(item, nowMs)),
+    [sortedFilteredProducts, nowMs]
+  );
+
+  const expiredProducts = useMemo(
+    () => sortedFilteredProducts.filter((item) => isProductExpired(item, nowMs)),
+    [sortedFilteredProducts, nowMs]
+  );
+
+  const adminTakedownProducts = useMemo(
+    () => sortedFilteredProducts.filter((item) => !isProductExpired(item, nowMs) && isAdminTakenDown(item)),
+    [sortedFilteredProducts, nowMs]
+  );
+
+  const showExpiredSection =
+    expiredProducts.length > 0 &&
+    (selectedStatus === 'all' || selectedStatus === 'expired_takedown');
+
+  const showAdminTakedownSection =
+    adminTakedownProducts.length > 0 &&
+    (selectedStatus === 'all' || selectedStatus === 'admin_takedown');
+
   const handleSubmitProduct = (e) => {
     e.preventDefault();
     const isEditing = Boolean(editingProductId);
 
-    // Jalankan fungsi simpan/edit asli
     originalHandleSubmit(e);
 
-    // Kirim notifikasi ke Admin berdasarkan aksi
     if (isEditing) {
       addNotification({
         role: 'admin',
         title: 'Produk Diperbarui Penjual',
         message: `Penjual memperbarui informasi pada produk "${formData.name}".`,
         type: 'info',
-        link: '/admin/laporan'
+        link: '/admin/laporan',
       });
     } else {
       addNotification({
@@ -53,17 +173,13 @@ export default function SellerProductsPage() {
         title: 'Produk Baru Ditambahkan!',
         message: `Penjual menambahkan produk baru: "${formData.name}". Silakan tinjau etalase.`,
         type: 'order',
-        link: '/admin/laporan'
+        link: '/admin/laporan',
       });
     }
   };
 
-  // 2. Wrapper untuk Hapus Produk (notifikasi hanya terkirim kalau benar-benar dihapus)
   const handleDelete = (productId) => {
-    // Ambil nama produk dulu sebelum dihapus
     const targetProduct = myProducts.find((p) => p.id === productId);
-
-    // Jalankan fungsi hapus asli; false = penjual menekan Batal
     const deleted = originalHandleDelete(productId);
     if (!deleted) return;
 
@@ -72,7 +188,7 @@ export default function SellerProductsPage() {
       title: 'Produk Dihapus Penjual',
       message: `Penjual telah menghapus produk "${targetProduct?.name || 'Produk'}".`,
       type: 'warning',
-      link: '/admin/laporan'
+      link: '/admin/laporan',
     });
   };
 
@@ -81,10 +197,9 @@ export default function SellerProductsPage() {
       <SellerNavbar />
 
       <div className="mx-auto max-w-[1280px] px-5 pb-12 pt-24 md:px-8">
-        {/* HEADER */}
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b-2 border-[#F23A10]/15 pb-5">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b-2 border-[#FF7A1A]/15 pb-5">
           <div>
-            <p className="inline-flex items-center gap-2 rounded-full border-2 border-[#F23A10] bg-white px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#E0452A]">
+            <p className="inline-flex items-center gap-2 rounded-full border-2 border-[#FF7A1A] bg-white px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#D95A00]">
               <StatusDot />
               Etalase toko
             </p>
@@ -96,46 +211,178 @@ export default function SellerProductsPage() {
             </p>
           </div>
 
-          <button
-            onClick={handleOpenAddModal}
-            onMouseEnter={() => setHoveredAddBtn(true)}
-            onMouseLeave={() => setHoveredAddBtn(false)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#F23A10] px-6 py-3 text-[13px] font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#95F57C] hover:text-stone-900 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16A34A]"
-          >
-            <Plus size={18} strokeWidth={3} /> Tambah Produk
-          </button>
+          <div className="mt-4 flex flex-wrap items-center gap-2 self-end">
+            <div className="relative inline-flex items-center">
+              <select
+                value={selectedUrgency}
+                onChange={(e) => setSelectedUrgency(e.target.value)}
+                aria-label="Filter urgensi produk"
+                className="cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white py-2.5 pl-3.5 pr-9 text-xs font-semibold text-stone-800 shadow-sm outline-none transition-colors hover:border-[#FF7A1A] focus:border-[#FF7A1A]"
+              >
+                <option value="all">Semua Urgensi</option>
+                <option value="Normal">Normal</option>
+                <option value="Segera">Segera</option>
+                <option value="Mendesak">Mendesak</option>
+              </select>
+              <ChevronDown
+                size={14}
+                className="pointer-events-none absolute right-3 text-stone-500"
+              />
+            </div>
+
+            <div className="relative inline-flex items-center">
+              <select
+                value={selectedStatus}
+                onChange={(e) => setSelectedStatus(e.target.value)}
+                aria-label="Filter jenis status produk"
+                className="cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white py-2.5 pl-3.5 pr-9 text-xs font-semibold text-stone-800 shadow-sm outline-none transition-colors hover:border-[#FF7A1A] focus:border-[#FF7A1A]"
+              >
+                <option value="all">Semua Status</option>
+                <option value="active">Aktif</option>
+                <option value="inactive">Dinonaktifkan</option>
+                <option value="admin_takedown">Takedown Admin</option>
+                <option value="expired_takedown">Takedown Kadaluarsa</option>
+              </select>
+              <ChevronDown
+                size={14}
+                className="pointer-events-none absolute right-3 text-stone-500"
+              />
+            </div>
+
+            <div className="relative inline-flex items-center">
+              <select
+                value={selectedCategory}
+                onChange={handleCategoryChange}
+                aria-label="Filter kategori produk"
+                className="cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white py-2.5 pl-3.5 pr-9 text-xs font-semibold text-stone-800 shadow-sm outline-none transition-colors hover:border-[#FF7A1A] focus:border-[#FF7A1A]"
+              >
+                <option value="all">Semua Kategori</option>
+                <option value="Makanan">Makanan</option>
+                <option value="Barang">Barang</option>
+              </select>
+              <ChevronDown
+                size={14}
+                className="pointer-events-none absolute right-3 text-stone-500"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              onMouseEnter={() => setHoveredAddBtn(true)}
+              onMouseLeave={() => setHoveredAddBtn(false)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF7A1A] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#FF6200] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A]"
+            >
+              <Plus size={15} strokeWidth={3} /> Tambah Produk
+            </button>
+          </div>
         </div>
 
-        {myProducts.length === 0 ? (
-          <div className="mt-5 rounded-[22px] border-2 border-dashed border-[#F23A10]/30 bg-white px-5 py-16 text-center shadow-[4px_6px_8px_-2px_rgba(0,0,0,0.15)]">
-            <div className="mx-auto mb-4 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[#F23A10]/10 text-[#F23A10]">
+        {regularProducts.length === 0 && !showExpiredSection && !showAdminTakedownSection ? (
+          <div className="mt-5 rounded-[22px] border-2 border-dashed border-[#FF7A1A]/30 bg-white px-5 py-16 text-center shadow-[4px_6px_8px_-2px_rgba(0,0,0,0.15)]">
+            <div className="mx-auto mb-4 flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[#FF7A1A]/10 text-[#FF7A1A]">
               <ImageIcon size={28} />
             </div>
             <h3 className={`${fraunces.className} mb-1.5 text-lg font-extrabold uppercase tracking-tight text-stone-900`}>
-              Belum Ada Produk Ditambahkan
+              Tidak Ada Produk yang Cocok
             </h3>
             <p className="m-0 text-[13px] text-stone-600">
-              Toko kamu masih kosong. Silakan gunakan tombol <strong>"+ Tambah Produk"</strong> di bagian atas untuk mulai menambahkan produk rescue.
+              Belum ada produk yang sesuai dengan filter urgensi, status, atau kategori yang dipilih.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-6 pt-2.5">
-            {myProducts.map((item) => (
-              <ProductCard
-                key={item.id}
-                item={item}
-                isHovered={hoveredCard === item.id}
-                onHover={() => setHoveredCard(item.id)}
-                onLeave={() => setHoveredCard(null)}
-                onEdit={handleOpenEditModal}
-                onDelete={handleDelete}
-              />
-            ))}
-          </div>
+          <>
+            {regularProducts.length > 0 && (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-6 pt-2.5">
+                {regularProducts.map((item) => (
+                  <ProductCard
+                    key={item.id}
+                    item={item}
+                    nowMs={nowMs}
+                    isHovered={hoveredCard === item.id}
+                    onHover={() => setHoveredCard(item.id)}
+                    onLeave={() => setHoveredCard(null)}
+                    onEdit={handleOpenEditModal}
+                    onDelete={handleDelete}
+                    onToggleStatus={handleToggleProductStatus}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* PEMBATAS + PRODUK KADALUARSA */}
+            {showExpiredSection && (
+              <section className="mt-10 border-t border-stone-300/80 pt-7">
+                <div className="mb-4 flex items-center gap-2.5 text-stone-700">
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-600">
+                    <AlertTriangle size={15} />
+                  </span>
+                  <div>
+                    <h2 className={`${fraunces.className} m-0 text-base font-extrabold uppercase tracking-tight text-stone-800`}>
+                      Produk Kadaluarsa ({expiredProducts.length})
+                    </h2>
+                    <p className="m-0 text-xs text-stone-500">
+                      Sudah melewati batas kadaluarsa. Hanya tombol hapus yang aktif agar produk mudah dibersihkan.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-6 pt-1">
+                  {expiredProducts.map((item) => (
+                    <ProductCard
+                      key={item.id}
+                      item={item}
+                      nowMs={nowMs}
+                      isHovered={hoveredCard === item.id}
+                      onHover={() => setHoveredCard(item.id)}
+                      onLeave={() => setHoveredCard(null)}
+                      onEdit={handleOpenEditModal}
+                      onDelete={handleDelete}
+                      onToggleStatus={handleToggleProductStatus}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* PEMBATAS DI BAWAHNYA LAGI + PRODUK DI-TAKEDOWN ADMIN */}
+            {showAdminTakedownSection && (
+              <section className="mt-10 border-t border-stone-300/80 pt-7">
+                <div className="mb-4 flex items-center gap-2.5 text-stone-700">
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-600">
+                    <ShieldAlert size={15} />
+                  </span>
+                  <div>
+                    <h2 className={`${fraunces.className} m-0 text-base font-extrabold uppercase tracking-tight text-stone-800`}>
+                      Produk Di-Takedown Admin ({adminTakedownProducts.length})
+                    </h2>
+                    <p className="m-0 text-xs text-stone-500">
+                      Produk ini di-takedown oleh admin dan dikunci sehingga tidak bisa disentuh atau diubah.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-6 pt-1">
+                  {adminTakedownProducts.map((item) => (
+                    <ProductCard
+                      key={item.id}
+                      item={item}
+                      nowMs={nowMs}
+                      isHovered={hoveredCard === item.id}
+                      onHover={() => setHoveredCard(item.id)}
+                      onLeave={() => setHoveredCard(null)}
+                      onEdit={handleOpenEditModal}
+                      onDelete={handleDelete}
+                      onToggleStatus={handleToggleProductStatus}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
       </div>
 
-      {/* MODAL FORM TAMBAH/EDIT */}
       <AddProductModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}

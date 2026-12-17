@@ -4,7 +4,7 @@ import React from 'react';
 import { Plus, MapPin, Store } from 'lucide-react';
 import StorePopover from '../profil/StorePopover';
 import { fraunces } from '@/lib/fonts';
-import { areaOf } from '@/lib/pembeli/locationPrivacy';
+import { areaOf } from '@/lib/locationPrivacy';
 import { UrgencyBadge } from './ProductExtras';
 
 const focusRing =

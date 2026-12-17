@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { Eye, MapPin, Send, Truck } from "lucide-react";
+import { Eye, MapPin, Send, Truck, ShoppingBag } from "lucide-react";
 import { fraunces } from "@/lib/fonts";
 import { useCartDrawer } from "@/app/pembeli/context/cartDrawer";
 import { useBuyerCart } from "@/app/pembeli/hooks/useBuyerCart";
@@ -149,7 +149,9 @@ export default function BuyerCartDrawer() {
             {/* Isi */}
             {cart.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-                <span aria-hidden className="text-6xl">🧺</span>
+                <div className="grid h-16 w-16 place-items-center rounded-full bg-[#FDE3D9] text-[#D85834]">
+                  <ShoppingBag size={30} aria-hidden />
+                </div>
                 <p className="mt-4 text-base font-semibold text-stone-900">Keranjangmu masih kosong</p>
                 <p className="mt-1 text-sm text-stone-500">
                   Belum ada makanan atau barang rescue yang kamu pilih. Yuk mulai cari dan selamatkan barang di sekitarmu!

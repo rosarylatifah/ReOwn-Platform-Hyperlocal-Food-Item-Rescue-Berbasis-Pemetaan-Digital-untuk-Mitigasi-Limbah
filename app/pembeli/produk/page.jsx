@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { Search, Store, ChevronDown } from 'lucide-react';
 import { useUserLocation } from '@/lib/locationStore';
 import { useBuyerProducts } from '@/app/pembeli/hooks/useBuyerProducts';
-import { approxLocation } from '@/lib/pembeli/locationPrivacy';
+import { approxLocation } from '@/lib/locationPrivacy';
 import ProductGrid from '@/components/pembeli/ProductGrid';
 import ProductDetail from '@/components/pembeli/ProductDetail';
 import ReportModal from '@/components/pembeli/ReportModal';
