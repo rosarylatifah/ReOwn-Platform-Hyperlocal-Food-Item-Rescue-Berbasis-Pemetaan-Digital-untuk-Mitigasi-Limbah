@@ -71,7 +71,8 @@ export default function ReviewQueue() {
                   <td style={{ textAlign: "right" }}>
                     <button
                       type="button"
-                      className="adm-btn adm-btn--sm adm-btn--primary"
+                      className="adm-act adm-act--ghost"
+                      style={{ width: "auto", padding: "0 22px" }}
                       onClick={() => {
                         if (it.kind === "laporan") {
                           startReview(it.id);
@@ -81,7 +82,7 @@ export default function ReviewQueue() {
                         }
                       }}
                     >
-                      Tinjau
+                      Detail
                     </button>
                   </td>
                 </tr>

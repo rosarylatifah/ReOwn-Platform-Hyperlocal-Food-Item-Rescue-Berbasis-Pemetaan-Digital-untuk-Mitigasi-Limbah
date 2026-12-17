@@ -125,21 +125,18 @@ export default function DihapusPage() {
                           <td className="adm-reasoncell">
                             <div>{p.removal?.reason ?? "-"}</div>
                             {p.removal && <small>oleh {p.removal.by}</small>}
+                            {appealing && (
+                              <Link href="/admin/laporan" className="adm-appeal">
+                                Banding menunggu &rarr;
+                              </Link>
+                            )}
                           </td>
                           <td>{p.removal && <StatusChip tone="muted">{REMOVAL_SOURCE_LABEL[p.removal.source]}</StatusChip>}</td>
                           <td className="adm-nowrap">{p.removal ? fmtDateTime(p.removal.at) : "-"}</td>
                           <td>
                             <div className="adm-actcol">
-                              {appealing && (
-                                <Link href="/admin/laporan" className="adm-act adm-act--appeal">
-                                  Tinjau Banding &rarr;
-                                </Link>
-                              )}
                               <button type="button" className="adm-act adm-act--ghost" onClick={() => setDetailP(p.id)}>
-                                Lihat detail
-                              </button>
-                              <button type="button" className="adm-act adm-act--main" onClick={() => setRestoreP(p.id)}>
-                                Pulihkan
+                                Detail
                               </button>
                             </div>
                           </td>
@@ -182,10 +179,7 @@ export default function DihapusPage() {
                         <td>
                           <div className="adm-actcol">
                             <button type="button" className="adm-act adm-act--ghost" onClick={() => setDetailU(u.id)}>
-                              Lihat detail
-                            </button>
-                            <button type="button" className="adm-act adm-act--main" style={{ width: "auto", padding: "0 22px" }} onClick={() => { setRestoreP(detailP); setDetailP(null); }}>
-                              Pulihkan
+                              Detail
                             </button>
                           </div>
                         </td>
@@ -222,15 +216,6 @@ export default function DihapusPage() {
           confirmLabel="Pulihkan produk"
           onConfirm={() => restoreProduct(pTarget.id)}
           onClose={() => setRestoreP(null)}
-        />
-      )}
-      {uTarget && (
-        <ActionDialog
-          title={`Pulihkan akun @${uTarget.username}?`}
-          description="Akun kembali aktif. Produk yang ikut diturunkan karena suspend dipulihkan otomatis, sedangkan produk karena ban dipulihkan manual dari tab Produk."
-          confirmLabel="Pulihkan akun"
-          onConfirm={() => changeUserStatus(uTarget.id, "aktif", "")}
-          onClose={() => setRestoreU(null)}
         />
       )}
     </>

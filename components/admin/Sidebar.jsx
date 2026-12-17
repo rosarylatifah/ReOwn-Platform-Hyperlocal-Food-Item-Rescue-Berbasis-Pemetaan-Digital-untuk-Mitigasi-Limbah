@@ -9,6 +9,7 @@ import { useAdmin } from "@/lib/admin/store";
 import { useMessages } from "@/lib/contact";
 import ActionDialog from "./ActionDialog";
 import LiveClock from "./LiveClock";
+import { fraunces } from "@/lib/fonts";
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -24,8 +25,9 @@ export default function Sidebar() {
 
   return (
     <aside className="adm-side">
-      {/* Ganti dengan <Logo /> dari components/common/Logo.tsx bila cocok dengan latar gelap */}
-      <div className="adm-logo">ReOwn</div>
+      <div className={`${fraunces.className} adm-logo`}>
+        Re<span>Own</span>
+      </div>
       <LiveClock />
       <div className="adm-who">
         <div className="adm-avatar" aria-hidden>A</div>

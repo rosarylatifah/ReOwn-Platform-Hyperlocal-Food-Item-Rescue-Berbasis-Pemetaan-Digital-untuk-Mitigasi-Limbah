@@ -40,7 +40,7 @@ export default function ActivityTable({ items, showKind }) {
                 )}
                 <td><StatusChip tone={ACTIVITY_TONE[a.status]}>{a.status}</StatusChip></td>
                 <td>
-                  <button type="button" className="adm-btn adm-btn--sm" onClick={() => setOpen(a.id)}>Lihat detail</button>
+                  <button type="button" className="adm-act adm-act--ghost" style={{ width: "auto", padding: "0 22px" }} onClick={() => setOpen(a.id)}>Detail</button>
                 </td>
               </tr>
             ))}

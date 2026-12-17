@@ -123,10 +123,7 @@ export default function ProdukPage() {
                         <td>
                           <div className="adm-actcol">
                             <button type="button" className="adm-act adm-act--ghost" onClick={() => setDetail(p.id)}>
-                              Lihat detail
-                            </button>
-                            <button type="button" className="adm-act adm-act--danger" onClick={() => setTakedown(p.id)}>
-                              Turunkan
+                              Detail
                             </button>
                           </div>
                         </td>

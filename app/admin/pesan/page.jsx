@@ -123,7 +123,7 @@ export default function PesanPage() {
                         <div className="adm-actcol">
                           <button
                             type="button"
-                            className="adm-act adm-act--main"
+                            className="adm-act adm-act--ghost"
                             onClick={() => { markRead(m.id); setOpen(m.id); }}
                           >
                             Buka
