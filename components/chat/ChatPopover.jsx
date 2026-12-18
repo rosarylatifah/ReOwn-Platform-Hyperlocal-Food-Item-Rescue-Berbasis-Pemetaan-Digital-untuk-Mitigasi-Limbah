@@ -119,11 +119,11 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
                   <h3 style={{ fontFamily: "Fraunces, serif", fontSize: "20px", fontWeight: "700", color: "#1A1A1A", margin: 0 }}>{isSeller ? "Pesan Masuk" : "Pesan"}</h3>
                   {unreadChatCount > 0 && <span style={{ backgroundColor: "#D95A36", color: "#FFF", fontSize: "10px", fontWeight: "bold", padding: "2px 8px", borderRadius: "12px" }}>{unreadChatCount} Baru</span>}
                 </div>
-                <button onClick={ui.handleClose} style={circleBtn}><X size={16} /></button>
+                <button type="button" aria-label="Tutup chat" onClick={ui.handleClose} style={circleBtn}><X size={16} /></button>
               </div>
               <div style={{ display: "flex", gap: "8px", marginBottom: "10px" }}>
-                <button onClick={() => ui.setActiveTab("all")} style={tabBtn(activeTab === "all")}>Semua ({chats.length})</button>
-                <button onClick={() => ui.setActiveTab("unread")} style={tabBtn(activeTab === "unread")}>Belum Dibaca ({unreadChatCount})</button>
+                <button type="button" onClick={() => ui.setActiveTab("all")} style={tabBtn(activeTab === "all")}>Semua ({chats.length})</button>
+                <button type="button" onClick={() => ui.setActiveTab("unread")} style={tabBtn(activeTab === "unread")}>Belum Dibaca ({unreadChatCount})</button>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px", backgroundColor: "#F5F5F5", borderRadius: "20px", padding: "8px 14px" }}>
                 <Search size={15} color="#888" />
@@ -157,7 +157,7 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
               ) : (
                 <>
                   <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-                    <button onClick={ui.goBack} style={{ border: "none", background: "none", cursor: "pointer", color: "#D95A36", padding: 0, display: "flex" }}><ArrowLeft size={18} /></button>
+                    <button type="button" onClick={ui.goBack} style={{ border: "none", background: "none", cursor: "pointer", color: "#D95A36", padding: 0, display: "flex" }}><ArrowLeft size={18} /></button>
                     <img src={currentChat?.avatar || "/placeholder.png"} alt={chatTitle} style={{ width: "34px", height: "34px", borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <h4 style={{ margin: 0, fontSize: "13px", fontWeight: "bold", color: "#1A1A1A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{chatTitle}</h4>

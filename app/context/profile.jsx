@@ -36,7 +36,6 @@ const DEFAULT_PROFILE = {
   isSellerActive: false,
   buyer: { ...DEFAULT_BUYER_DATA },
   sellerStore: { ...DEFAULT_SELLER_STORE },
-  // Properti flat dipertahankan agar komponen lama yang masih membacanya tetap aman
   storeName: "",
   storeBio: "",
   storeAddress: "Batam, Indonesia",
@@ -73,8 +72,7 @@ function normalizeProfile(saved, user) {
     ...(saved?.sellerStore || {}),
     storeName: defaultStoreName,
     storeBio: saved?.sellerStore?.storeBio ?? saved?.storeBio ?? saved?.bio ?? "",
-    storeAddress:
-      saved?.sellerStore?.storeAddress ?? saved?.storeAddress ?? baseAddress,
+    storeAddress: saved?.sellerStore?.storeAddress ?? saved?.storeAddress ?? baseAddress,
     storePhone: saved?.sellerStore?.storePhone ?? saved?.storePhone ?? basePhone,
     storeLogo: saved?.sellerStore?.storeLogo ?? saved?.storeLogo ?? "",
     storeAnchorLat: saved?.sellerStore?.storeAnchorLat ?? saved?.storeAnchorLat ?? null,
@@ -84,9 +82,7 @@ function normalizeProfile(saved, user) {
     sellerSetupCompleted: Boolean(
       saved?.sellerStore?.sellerSetupCompleted ?? saved?.sellerSetupCompleted
     ),
-    totalProducts: Number(
-      saved?.sellerStore?.totalProducts ?? saved?.totalProducts ?? 0
-    ),
+    totalProducts: Number(saved?.sellerStore?.totalProducts ?? saved?.totalProducts ?? 0),
   };
 
   const buyer = {
@@ -127,8 +123,7 @@ export function ProfileProvider({ children }) {
       const saved = raw ? JSON.parse(raw) : null;
       const ownerMatch =
         saved &&
-        (saved.ownerEmail || saved.email || "").toLowerCase() ===
-          user.email.toLowerCase();
+        (saved.ownerEmail || saved.email || "").toLowerCase() === user.email.toLowerCase();
 
       setProfile(normalizeProfile(ownerMatch ? saved : null, user));
     } catch (e) {
@@ -155,9 +150,7 @@ export function ProfileProvider({ children }) {
         "totalProducts",
       ].some((k) => k in updatedData);
 
-      const hasBuyerKeys = ["name", "phone", "address", "avatar"].some(
-        (k) => k in updatedData
-      );
+      const hasBuyerKeys = ["name", "phone", "address", "avatar"].some((k) => k in updatedData);
 
       const merged = normalizeProfile(
         {
@@ -181,25 +174,17 @@ export function ProfileProvider({ children }) {
             ...(hasSellerKeys
               ? {
                   storeName:
-                    updatedData.storeName ??
-                    profile.sellerStore?.storeName ??
-                    profile.storeName,
+                    updatedData.storeName ?? profile.sellerStore?.storeName ?? profile.storeName,
                   storeBio:
-                    updatedData.storeBio ??
-                    profile.sellerStore?.storeBio ??
-                    profile.storeBio,
+                    updatedData.storeBio ?? profile.sellerStore?.storeBio ?? profile.storeBio,
                   storeAddress:
                     updatedData.storeAddress ??
                     profile.sellerStore?.storeAddress ??
                     profile.storeAddress,
                   storePhone:
-                    updatedData.storePhone ??
-                    profile.sellerStore?.storePhone ??
-                    profile.storePhone,
+                    updatedData.storePhone ?? profile.sellerStore?.storePhone ?? profile.storePhone,
                   storeLogo:
-                    updatedData.storeLogo ??
-                    profile.sellerStore?.storeLogo ??
-                    profile.storeLogo,
+                    updatedData.storeLogo ?? profile.sellerStore?.storeLogo ?? profile.storeLogo,
                   storeAnchorLat:
                     updatedData.storeAnchorLat ??
                     profile.sellerStore?.storeAnchorLat ??
@@ -209,13 +194,9 @@ export function ProfileProvider({ children }) {
                     profile.sellerStore?.storeAnchorLng ??
                     profile.storeAnchorLng,
                   storeLat:
-                    updatedData.storeLat ??
-                    profile.sellerStore?.storeLat ??
-                    profile.storeLat,
+                    updatedData.storeLat ?? profile.sellerStore?.storeLat ?? profile.storeLat,
                   storeLng:
-                    updatedData.storeLng ??
-                    profile.sellerStore?.storeLng ??
-                    profile.storeLng,
+                    updatedData.storeLng ?? profile.sellerStore?.storeLng ?? profile.storeLng,
                   sellerSetupCompleted:
                     updatedData.sellerSetupCompleted ??
                     profile.sellerStore?.sellerSetupCompleted ??
@@ -241,13 +222,25 @@ export function ProfileProvider({ children }) {
 
       if (updateAuthSession) {
         const authPatch = {};
-        if (hasBuyerKeys && typeof merged.buyer.name === "string" && merged.buyer.name !== user.nama) {
+        if (
+          hasBuyerKeys &&
+          typeof merged.buyer.name === "string" &&
+          merged.buyer.name !== user.nama
+        ) {
           authPatch.nama = merged.buyer.name;
         }
-        if (hasBuyerKeys && typeof merged.buyer.phone === "string" && merged.buyer.phone !== (user.telepon || "")) {
+        if (
+          hasBuyerKeys &&
+          typeof merged.buyer.phone === "string" &&
+          merged.buyer.phone !== (user.telepon || "")
+        ) {
           authPatch.telepon = merged.buyer.phone;
         }
-        if (hasSellerKeys && typeof merged.sellerStore.storeName === "string" && merged.sellerStore.storeName !== (user.storeName || "")) {
+        if (
+          hasSellerKeys &&
+          typeof merged.sellerStore.storeName === "string" &&
+          merged.sellerStore.storeName !== (user.storeName || "")
+        ) {
           authPatch.storeName = merged.sellerStore.storeName;
         }
         if (Object.keys(authPatch).length > 0) {

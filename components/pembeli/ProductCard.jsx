@@ -12,8 +12,8 @@ const focusRing =
 
 export default function ProductCard({
   item,
-  showStoreInfo = true, // Control muncul/tidaknya nama toko
-  showLocation = true,  // Control muncul/tidaknya area toko
+  showStoreInfo = false, // Default disembunyikan biar card beranda bersih
+  showLocation = true,   // Control muncul/tidaknya area toko
   activeStorePopover,
   setActiveStorePopover,
   onAddToCart,
