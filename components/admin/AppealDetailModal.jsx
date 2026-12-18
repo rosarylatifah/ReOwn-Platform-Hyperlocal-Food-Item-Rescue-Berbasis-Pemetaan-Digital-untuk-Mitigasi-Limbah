@@ -76,7 +76,6 @@ export default function AppealDetailModal({ appealId, onClose }) {
           title="Tolak banding ini?"
           description="Sanksi awal tetap berlaku. Tulis alasannya agar pengguna paham."
           confirmLabel="Tolak banding"
-          danger
           noteLabel="Alasan penolakan"
           noteRequired
           onConfirm={({ note }) => { rejectAppeal(appeal.id, note); onClose(); }}

@@ -152,8 +152,8 @@ export default function LaporanPage() {
                         <td><StatusChip tone={r.status === "baru" ? "warn" : "info"}>{r.status === "baru" ? "Baru" : "Diproses"}</StatusChip></td>
                         <td>
                           <div className="adm-actcol">
-                            <button type="button" className="adm-act adm-act--main" onClick={() => { startReview(r.id); setOpenReport(r.id); }}>
-                              Tinjau
+                            <button type="button" className="adm-act adm-act--ghost" onClick={() => { startReview(r.id); setOpenReport(r.id); }}>
+                              Detail
                             </button>
                           </div>
                         </td>
@@ -190,8 +190,8 @@ export default function LaporanPage() {
                         <td><EvidenceGallery urls={a.evidence ?? []} label="Bukti banding" /></td>
                         <td>
                           <div className="adm-actcol">
-                            <button type="button" className="adm-act adm-act--main" onClick={() => setOpenAppeal(a.id)}>
-                              Tinjau
+                            <button type="button" className="adm-act adm-act--ghost" onClick={() => setOpenAppeal(a.id)}>
+                              Detail
                             </button>
                           </div>
                         </td>

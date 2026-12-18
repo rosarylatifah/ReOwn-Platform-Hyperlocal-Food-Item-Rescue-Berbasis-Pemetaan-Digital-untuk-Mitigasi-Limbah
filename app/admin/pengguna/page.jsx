@@ -100,7 +100,7 @@ export default function PenggunaPage() {
                       <td>
                         <div className="adm-actcol">
                           <button type="button" className="adm-act adm-act--ghost" onClick={() => setDetail(u.id)}>
-                            Lihat detail
+                            Detail
                           </button>
                         </div>
                       </td>
