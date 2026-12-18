@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { Lock, MapPin, Store, Check, X, Info } from "lucide-react";
+import { MapPin, Store, Check, X, Search, Phone } from "lucide-react";
 import { fraunces } from "@/lib/fonts";
 import { useProfile } from "@/app/context/profile";
 import { useAuth } from "@/lib/auth";
@@ -20,27 +20,25 @@ import { getSellerProducts, saveSellerProducts } from "@/lib/productHelper";
 const StoreRadiusMap = dynamic(() => import("@/components/penjual/StoreRadiusMap"), {
   ssr: false,
   loading: () => (
-    <div className="grid h-[240px] place-items-center rounded-2xl border border-stone-200 bg-stone-100 text-xs font-medium text-stone-500">
-      Memuat peta radius ±500m...
+    <div className="grid h-[280px] place-items-center rounded-2xl border border-stone-200 bg-stone-100 text-xs font-medium text-stone-500">
+      Memuat peta radius ±600m...
     </div>
   ),
 });
-
-const lockedInputClass =
-  "w-full cursor-not-allowed rounded-xl border border-stone-200 bg-stone-100 px-3.5 py-2 text-sm text-stone-500 outline-none";
 
 export default function StoreProfileRadiusModal({ isOpen, onClose }) {
   const { profile, updateProfile } = useProfile();
   const { user, switchRole } = useAuth();
   const { location: buyerLocation } = useUserLocation();
 
-  const sellerName = profile.name || user?.nama || "";
-  const sellerEmail = profile.email || user?.email || "";
-  const sellerPhone = profile.phone || user?.telepon || "";
-  const sellerAddress = profile.address || "Batam, Indonesia";
+  const sellerStore = profile.sellerStore || {};
+  const sellerEmail = profile.buyer?.email || profile.email || user?.email || "";
+  const fallbackName = profile.buyer?.name || profile.name || user?.nama || "Toko Saya";
 
   const [storeName, setStoreName] = useState("");
   const [storeBio, setStoreBio] = useState("");
+  const [storeAddress, setStoreAddress] = useState("");
+  const [storePhone, setStorePhone] = useState("");
   const [anchor, setAnchor] = useState(DEFAULT_STORE_ANCHOR);
   const [pin, setPin] = useState(() => {
     const init = getInitialStorePin(DEFAULT_STORE_ANCHOR, "init", STORE_RADIUS_LIMIT_M);
@@ -52,44 +50,59 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
     };
   });
   const [locating, setLocating] = useState(false);
+  const [searchingAddress, setSearchingAddress] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg("");
-    setStoreName(
+
+    const initialName =
+      sellerStore.storeName ||
       profile.storeName ||
-        user?.storeName ||
-        (sellerName ? `${sellerName}'s Store` : "Toko Saya")
-    );
-    setStoreBio(profile.storeBio || profile.bio || "");
+      user?.storeName ||
+      `${fallbackName}'s Store`;
+    const initialBio = sellerStore.storeBio ?? profile.storeBio ?? profile.bio ?? "";
+    const initialAddress =
+      sellerStore.storeAddress ||
+      profile.storeAddress ||
+      profile.buyer?.address ||
+      profile.address ||
+      "Batam, Indonesia";
+    const initialPhone =
+      sellerStore.storePhone ??
+      profile.storePhone ??
+      profile.buyer?.phone ??
+      profile.phone ??
+      user?.telepon ??
+      "";
+
+    setStoreName(initialName);
+    setStoreBio(initialBio);
+    setStoreAddress(initialAddress);
+    setStorePhone(initialPhone);
 
     let active = true;
     async function syncAnchorAndPin() {
       setLocating(true);
-      const addressChanged =
-        profile.storeAddress &&
-        sellerAddress.trim().toLowerCase() !==
-          String(profile.storeAddress).trim().toLowerCase();
+
+      const savedAnchorLat = sellerStore.storeAnchorLat ?? profile.storeAnchorLat;
+      const savedAnchorLng = sellerStore.storeAnchorLng ?? profile.storeAnchorLng;
+      const savedLat = sellerStore.storeLat ?? profile.storeLat;
+      const savedLng = sellerStore.storeLng ?? profile.storeLng;
 
       const resolvedAnchor =
-        !addressChanged &&
-        typeof profile.storeAnchorLat === "number" &&
-        typeof profile.storeAnchorLng === "number"
-          ? { lat: profile.storeAnchorLat, lng: profile.storeAnchorLng }
-          : await geocodeAddressToCoord(sellerAddress, buyerLocation);
+        typeof savedAnchorLat === "number" && typeof savedAnchorLng === "number"
+          ? { lat: savedAnchorLat, lng: savedAnchorLng }
+          : await geocodeAddressToCoord(initialAddress, buyerLocation);
 
       if (!active) return;
       setAnchor(resolvedAnchor);
 
-      if (
-        !addressChanged &&
-        typeof profile.storeLat === "number" &&
-        typeof profile.storeLng === "number"
-      ) {
+      if (typeof savedLat === "number" && typeof savedLng === "number") {
         const clamped = clampToStoreRadius(
           resolvedAnchor,
-          { lat: profile.storeLat, lng: profile.storeLng },
+          { lat: savedLat, lng: savedLng },
           STORE_RADIUS_LIMIT_M
         );
         setPin({
@@ -101,7 +114,7 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
       } else {
         const initial = getInitialStorePin(
           resolvedAnchor,
-          sellerEmail || sellerName || "store-pin",
+          sellerEmail || initialName || "store-pin",
           STORE_RADIUS_LIMIT_M
         );
         setPin({
@@ -120,20 +133,65 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
     };
   }, [
     isOpen,
+    profile.sellerStore,
     profile.storeName,
     profile.storeBio,
     profile.bio,
     profile.storeAddress,
+    profile.storePhone,
     profile.storeAnchorLat,
     profile.storeAnchorLng,
     profile.storeLat,
     profile.storeLng,
+    profile.buyer?.address,
+    profile.buyer?.phone,
+    profile.address,
+    profile.phone,
     user?.storeName,
-    sellerName,
+    user?.telepon,
+    fallbackName,
     sellerEmail,
-    sellerAddress,
     buyerLocation,
   ]);
+
+  const handleSearchAddress = async () => {
+    const query = storeAddress.trim();
+    if (!query) {
+      setErrorMsg("Masukkan alamat toko terlebih dahulu untuk mencari lokasi.");
+      return;
+    }
+
+    setErrorMsg("");
+    setSearchingAddress(true);
+    try {
+      const nextAnchor = await geocodeAddressToCoord(query, anchor || buyerLocation);
+      if (!nextAnchor || typeof nextAnchor.lat !== "number" || typeof nextAnchor.lng !== "number") {
+        setErrorMsg("Alamat tidak ditemukan. Coba tulis lebih spesifik (misal: Batam Centre, Batam).");
+        return;
+      }
+
+      setAnchor(nextAnchor);
+      const randomizedPin = getInitialStorePin(
+        nextAnchor,
+        `search-${Date.now()}-${Math.random()}`,
+        STORE_RADIUS_LIMIT_M
+      );
+      setPin({
+        lat: randomizedPin.lat,
+        lng: randomizedPin.lng,
+        distanceMeters: randomizedPin.distanceMeters,
+        clamped: false,
+      });
+    } catch {
+      setErrorMsg("Gagal mencari alamat. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setSearchingAddress(false);
+    }
+  };
+
+  const handleAnchorChange = useCallback((nextAnchor) => {
+    setAnchor(nextAnchor);
+  }, []);
 
   const handlePinChange = useCallback((nextPin) => {
     setPin(nextPin);
@@ -141,29 +199,55 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
 
   const handleSave = (e) => {
     e.preventDefault();
-    const trimmed = storeName.trim();
+    const trimmedName = storeName.trim();
     const trimmedBio = storeBio.trim();
-    if (!trimmed) {
+    const trimmedAddress = storeAddress.trim();
+    const trimmedPhone = storePhone.trim();
+
+    if (!trimmedName) {
       setErrorMsg("Nama toko tidak boleh kosong.");
+      return;
+    }
+    if (!trimmedAddress) {
+      setErrorMsg("Alamat toko tidak boleh kosong.");
       return;
     }
 
     const finalPin = clampToStoreRadius(anchor, pin, STORE_RADIUS_LIMIT_M);
 
     updateProfile({
-      storeName: trimmed,
+      storeName: trimmedName,
       storeBio: trimmedBio,
-      storeAddress: sellerAddress,
+      storeAddress: trimmedAddress,
+      storePhone: trimmedPhone,
       storeAnchorLat: anchor.lat,
       storeAnchorLng: anchor.lng,
       storeLat: finalPin.lat,
       storeLng: finalPin.lng,
       sellerSetupCompleted: true,
       isSellerActive: true,
+      sellerStore: {
+        ...sellerStore,
+        storeName: trimmedName,
+        storeBio: trimmedBio,
+        storeAddress: trimmedAddress,
+        storePhone: trimmedPhone,
+        storeAnchorLat: anchor.lat,
+        storeAnchorLng: anchor.lng,
+        storeLat: finalPin.lat,
+        storeLng: finalPin.lng,
+        sellerSetupCompleted: true,
+      },
     });
 
     if (switchRole) {
-      switchRole({ role: "penjual", storeName: trimmed, storeBio: trimmedBio });
+      switchRole({
+        role: "penjual",
+        storeName: trimmedName,
+        storeBio: trimmedBio,
+        storeAddress: trimmedAddress,
+        storePhone: trimmedPhone,
+      });
     }
 
     if (sellerEmail) {
@@ -175,10 +259,11 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
         if (!isOwner) return item;
         return {
           ...item,
-          store: trimmed,
-          sellerName: trimmed,
+          store: trimmedName,
+          sellerName: trimmedName,
           storeBio: trimmedBio,
-          location: sellerAddress,
+          storePhone: trimmedPhone,
+          location: trimmedAddress,
           lat: finalPin.lat,
           lng: finalPin.lng,
         };
@@ -211,10 +296,10 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
             </span>
             <div>
               <h3 className={`${fraunces.className} text-lg font-extrabold text-stone-900`}>
-                Pengaturan Toko & Radius
+                Pengaturan Profil Toko
               </h3>
               <p className="text-xs text-stone-500">
-                Ubah nama toko, bio, atau geser titik lokasi dalam batas ±500m.
+                Kelola identitas toko terpisah dari profil pembeli & batas radius ±{STORE_RADIUS_LIMIT_M}m.
               </p>
             </div>
           </div>
@@ -229,17 +314,10 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
           </button>
         </div>
 
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-stone-200 bg-[#FFF7E9] px-3.5 py-2.5 text-xs text-stone-700">
-          <Info size={15} className="mt-0.5 shrink-0 text-[#D85834]" />
-          <span>
-            Nama pembeli dan alamat dikunci di mode penjual. Untuk mengubah alamat, switch ke mode <b>Pembeli</b> terlebih dahulu.
-          </span>
-        </div>
-
         <form onSubmit={handleSave} className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-bold text-stone-800">
-              Nama Toko (Bisa Diedit)
+              Nama Toko *
             </label>
             <input
               type="text"
@@ -251,45 +329,57 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
 
           <div>
             <label className="mb-1 block text-xs font-bold text-stone-800">
-              Bio Toko (Bisa Diedit)
+              Bio Toko (Opsional)
             </label>
             <textarea
               rows={2}
               maxLength={220}
               value={storeBio}
               onChange={(e) => setStoreBio(e.target.value)}
-              placeholder="Tulis deskripsi atau info singkat toko..."
+              placeholder="Ceritakan tentang toko atau produk rescue kamu..."
               className="w-full resize-none rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-stone-900 outline-none focus:border-[#D85834]"
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
-                Nama Pembeli <Lock size={12} className="text-stone-400" />
-              </label>
-              <input type="text" value={sellerName} disabled readOnly className={lockedInputClass} />
-            </div>
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
-                No. Telepon <Lock size={12} className="text-stone-400" />
-              </label>
-              <input type="text" value={sellerPhone || "-"} disabled readOnly className={lockedInputClass} />
-            </div>
+          <div>
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-stone-800">
+              <Phone size={13} className="text-[#D85834]" /> Nomor HP Toko
+            </label>
+            <input
+              type="tel"
+              value={storePhone}
+              onChange={(e) => setStorePhone(e.target.value)}
+              placeholder="Contoh: 081234567890"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-stone-900 outline-none focus:border-[#D85834]"
+            />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
-                Email <Lock size={12} className="text-stone-400" />
-              </label>
-              <input type="email" value={sellerEmail} disabled readOnly className={lockedInputClass} />
-            </div>
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-stone-600">
-                Alamat Terkunci <Lock size={12} className="text-stone-400" />
-              </label>
-              <input type="text" value={sellerAddress} disabled readOnly className={lockedInputClass} />
+          <div>
+            <label className="mb-1 block text-xs font-bold text-stone-800">
+              Alamat Toko (Bisa Dicari) *
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={storeAddress}
+                onChange={(e) => setStoreAddress(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleSearchAddress();
+                  }
+                }}
+                placeholder="Cari jalan, kawasan, atau kelurahan di Batam..."
+                className="flex-1 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-stone-900 outline-none focus:border-[#D85834]"
+              />
+              <button
+                type="button"
+                onClick={handleSearchAddress}
+                disabled={searchingAddress}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[#D85834] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#C44A28] disabled:opacity-60"
+              >
+                <Search size={14} /> {searchingAddress ? "Mencari..." : "Cari"}
+              </button>
             </div>
           </div>
 
@@ -303,6 +393,7 @@ export default function StoreProfileRadiusModal({ isOpen, onClose }) {
             <StoreRadiusMap
               anchor={anchor}
               pin={pin}
+              onAnchorChange={handleAnchorChange}
               onPinChange={handlePinChange}
               radiusMeters={STORE_RADIUS_LIMIT_M}
             />
