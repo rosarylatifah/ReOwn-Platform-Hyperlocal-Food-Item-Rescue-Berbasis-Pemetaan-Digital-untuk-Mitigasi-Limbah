@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ADMIN_STATE_KEY, checkRestriction, syncAdminUser } from "@/lib/admin/persist";
+import { ADMIN_STATE_KEY, checkRestriction, readAdminState, syncAdminUser } from "@/lib/admin/persist";
 
 const USERS_KEY = "reown:users:v1";
 const SESSION_KEY = "reown:session:v1";
@@ -214,6 +214,32 @@ async function ensureAdmin() {
   );
 }
 
+// DEV SAJA: buat ulang kredensial akun yang ada di data admin tapi hilang dari reown:users:v1.
+const DEV_PASSWORD = "Reown12345";
+
+async function restoreAccounts() {
+  if (process.env.NODE_ENV !== "development") return;
+  const users = readUsers();
+  const have = new Set(users.map((u) => u.email));
+  const missing = readAdminState().users.filter((u) => u.email && !have.has(u.email.toLowerCase()));
+  if (!missing.length) return;
+  const passwordHash = await hash(DEV_PASSWORD);
+  localStorage.setItem(
+    USERS_KEY,
+    JSON.stringify([
+      ...users,
+      ...missing.map((u) => ({
+        nama: u.username,
+        telepon: u.phone && u.phone !== "-" ? u.phone : "",
+        email: u.email.toLowerCase(),
+        passwordHash,
+        storeName: `${u.username}'s Store`,
+        role: "pembeli",
+      })),
+    ])
+  );
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [hydrated, setHydrated] = useState(false);
@@ -222,6 +248,10 @@ export function AuthProvider({ children }) {
   const lastActivityWriteRef = useRef(0);
 
   useEffect(() => {
+    restoreAccounts();
+    setUser(readSession());
+    setAdminUser(readAdminSession());
+    setHydrated(true);
     const initialSession = readSession();
     setUser(initialSession);
     setAdminUser(readAdminSession());

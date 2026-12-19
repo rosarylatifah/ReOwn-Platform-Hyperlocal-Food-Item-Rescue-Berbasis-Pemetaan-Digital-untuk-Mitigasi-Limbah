@@ -20,6 +20,8 @@ import StatusDot from '@/components/ui/StatusDot';
 import { fraunces, gochiHand } from '@/lib/fonts';
 import { useProductManager } from '@/app/penjual/hooks/useProductManager';
 import { useNotification } from '@/app/context/notification';
+import ProductAppealModal from '@/components/penjual/ProductAppealModal';
+import { useProductAppeals } from '@/lib/penjual/productAppeals';
 
 export default function SellerProductsPage() {
   const searchParams = useSearchParams();
@@ -48,6 +50,8 @@ export default function SellerProductsPage() {
   } = useProductManager();
 
   const { addNotification } = useNotification();
+  const { appealFor } = useProductAppeals();
+  const [appealProduct, setAppealProduct] = useState(null);
 
   useEffect(() => {
     const syncClock = () => setNowMs(Date.now());
@@ -74,6 +78,11 @@ export default function SellerProductsPage() {
     } else {
       setSelectedCategory('all');
     }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const qStatus = String(searchParams?.get('status') || '');
+    if (qStatus === 'admin_takedown') setSelectedStatus('admin_takedown');
   }, [searchParams]);
 
   const handleCategoryChange = (e) => {
@@ -357,7 +366,7 @@ export default function SellerProductsPage() {
                       Produk Di-Takedown Admin ({adminTakedownProducts.length})
                     </h2>
                     <p className="m-0 text-xs text-stone-500">
-                      Produk ini di-takedown oleh admin dan dikunci sehingga tidak bisa disentuh atau diubah.
+                      Produk ini dikunci oleh admin. Jika kamu merasa ini keliru, ajukan banding lewat kartu produknya.
                     </p>
                   </div>
                 </div>
@@ -374,6 +383,8 @@ export default function SellerProductsPage() {
                       onEdit={handleOpenEditModal}
                       onDelete={handleDelete}
                       onToggleStatus={handleToggleProductStatus}
+                      appeal={appealFor(item.id)}
+                      onAppeal={setAppealProduct}
                     />
                   ))}
                 </div>
@@ -382,6 +393,28 @@ export default function SellerProductsPage() {
           </>
         )}
       </div>
+
+      {appealProduct && (
+        <ProductAppealModal
+          product={appealProduct}
+          reason={
+            appealProduct.takedownReason ||
+            appealProduct.adminNote ||
+            appealProduct.moderationNote ||
+            'Produk ini di-takedown oleh admin.'
+          }
+          onClose={() => setAppealProduct(null)}
+          onSubmitted={(p) =>
+            addNotification({
+              role: 'penjual',
+              title: 'Banding Terkirim',
+              message: `Bandingmu untuk produk "${p.name}" sedang ditinjau admin.`,
+              type: 'success',
+              link: '/penjual/kelola-produk?status=admin_takedown',
+            })
+          }
+        />
+      )}
 
       <AddProductModal
         isOpen={isModalOpen}

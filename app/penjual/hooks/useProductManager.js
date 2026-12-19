@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useProfile } from '@/app/context/profile';
 import { getSellerProducts, saveSellerProducts } from '@/lib/productHelper';
 import { useAuth } from '@/lib/auth';
-import { coordsForArea, DEFAULT_COORD } from '@/lib/pembeli/areaCoords';
+import { coordsForArea, DEFAULT_COORD } from '@/lib/areaCoords';
 import { applySchedule, splitDT, joinDT } from '@/lib/pembeli/productSchedule';
 
 const EMPTY_FORM = {
@@ -61,6 +61,14 @@ export function useProductManager() {
     setReady(true);
   }, []);
 
+    useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === 'reown:seller-products:v1') setMyProducts(getSellerProducts());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   useEffect(() => {
     if (!ready) return;
     saveSellerProducts(myProducts);
@@ -72,6 +80,7 @@ export function useProductManager() {
     const tick = () =>
       setMyProducts((prev) => {
         const next = prev.map((item) => {
+          if (String(item.status || '').toLowerCase() === 'takedown') return item;
           const scheduled = applySchedule(item);
           // Hormati status Nonaktif manual jika penjual menonaktifkan produk
           if (item.manualStatus === 'Nonaktif') {

@@ -121,6 +121,8 @@ export default function ProductCard({
   onEdit,
   onDelete,
   onToggleStatus,
+  appeal,
+  onAppeal,
   nowMs = Date.now(),
 }) {
   const isFood = String(item.category || '').toLowerCase() === 'makanan';
@@ -141,10 +143,10 @@ export default function ProductCard({
     <div
       onMouseEnter={adminDown ? undefined : onHover}
       onMouseLeave={adminDown ? undefined : onLeave}
-      aria-disabled={adminDown || expired ? true : undefined}
+      aria-disabled={expired ? true : undefined}
       className={`group relative flex flex-col overflow-hidden rounded-[22px] bg-white shadow-[4px_6px_8px_-2px_rgba(0,0,0,0.2)] transition-all duration-300 ${
         adminDown
-          ? 'pointer-events-none select-none cursor-not-allowed opacity-45 grayscale-[50%] ring-1 ring-red-200'
+          ? 'ring-1 ring-red-200'
           : expired
             ? 'ring-1 ring-red-200'
             : inactive
@@ -153,7 +155,7 @@ export default function ProductCard({
       }`}
     >
       {/* Konten utama kartu (dipudarkan khusus saat expired atau adminDown) */}
-      <div className={expired ? 'opacity-50 grayscale-[35%]' : ''}>
+      <div className={expired ? 'opacity-50 grayscale-[35%]' : adminDown ? 'opacity-45 grayscale-[50%]' : ''}>
         <div className="relative h-[180px] w-full overflow-hidden bg-[#FFF7E9]">
           <img
             src={item.image}
@@ -235,7 +237,7 @@ export default function ProductCard({
             </div>
           </div>
 
-          <div className={expired ? 'opacity-50' : ''}>
+          <div className={expired ? 'opacity-50' : adminDown ? 'opacity-45' : ''}>
             <p className="mb-3 mt-0 flex items-center gap-1 text-xs text-stone-600">
               <MapPin size={13} color="#FF7A1A" /> {item.location}
             </p>
@@ -281,6 +283,37 @@ export default function ProductCard({
                 {expired ? 'Produk Kadaluarsa:' : 'Di-takedown Admin:'}
               </strong>{' '}
               {takedownReasonText}
+            </div>
+          )}
+          
+          {adminDown && (
+            <div className="mb-3">
+              {appeal?.status === 'menunggu' && (
+                <span className="inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-800">
+                  Banding menunggu
+                </span>
+              )}
+              {appeal?.status === 'diterima' && (
+                <div className="rounded-xl bg-green-50 px-3 py-2 text-[11px] leading-snug text-green-800">
+                  <strong>Banding diterima.</strong>
+                  {appeal.adminNote ? ` ${appeal.adminNote}` : ''}
+                </div>
+              )}
+              {appeal?.status === 'ditolak' && (
+                <div className="mb-2 rounded-xl bg-stone-100 px-3 py-2 text-[11px] leading-snug text-stone-700">
+                  <strong>Banding ditolak.</strong>
+                  {appeal.adminNote ? ` ${appeal.adminNote}` : ''}
+                </div>
+              )}
+              {(!appeal || appeal.status === 'ditolak') && (
+                <button
+                  type="button"
+                  onClick={() => onAppeal?.(item)}
+                  className="w-full cursor-pointer rounded-xl border-2 border-[#FF7A1A] bg-white py-2 text-xs font-bold text-[#D95A00] transition-colors hover:bg-[#FF7A1A] hover:text-white"
+                >
+                  {appeal ? 'Ajukan banding ulang' : 'Ajukan banding'}
+                </button>
+              )}
             </div>
           )}
         </div>

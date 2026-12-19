@@ -26,8 +26,8 @@
   --lime: #8ee06b;
 
   /* Grafik & Seri Data */
-  --series-1: #d34824;
-  --series-2: #e88d67;
+  --series-1: #dc8a68;
+  --series-2: #efcdbb;
 
   /* Status Chips & Badges */
   --ok: #1b6329;    --ok-bg: #e2f4df;
@@ -54,7 +54,7 @@
 .adm-nowrap { white-space: nowrap; }
 .adm-link { color: var(--brand); font-weight: 700; }
 .adm-sub { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
-.adm-mark { background: linear-gradient(transparent 62%, var(--lime) 62% 92%, transparent 92%); padding: 0 2px; }
+.adm-mark { background: none; padding: 0; }
 
 /* ---------- Kerangka ---------- */
 .adm-app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
@@ -76,7 +76,7 @@
 .adm-logout:hover { background: #ffffff14; color: #fff; }
 .adm-main { min-width: 0; padding: 0 32px 36px; }
 .adm-top { display: flex; justify-content: space-between; align-items: center; padding: 24px 0 18px; margin-bottom: 22px; }
-.adm-title { font-family: var(--adm-display); font-weight: 900; text-transform: uppercase; letter-spacing: -.01em; font-size: 30px; line-height: 1.15; }
+.adm-title { font-family: var(--adm-display); font-weight: 800; letter-spacing: -.01em; font-size: 26px; line-height: 1.15; }
 
 /* ---------- Lonceng ---------- */
 .adm-bell-wrap { position: relative; }
@@ -136,9 +136,9 @@
 .adm-chip { display: inline-block; border-radius: 999px; padding: 2px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .adm-chip--ok { background: var(--ok-bg); color: var(--ok); }
 .adm-chip--warn { background: var(--warn-bg); color: var(--warn); }
-.adm-chip--info { background: var(--info-bg); color: var(--info); }
-.adm-chip--bad { background: var(--bad-bg); color: var(--bad); }
+.adm-chip--info,
 .adm-chip--muted { background: var(--muted-bg); color: var(--muted); }
+.adm-chip--bad { background: var(--bad-bg); color: var(--bad); }
 
 /* ---------- Dashboard & Stat Cards ---------- */
 .adm-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
@@ -160,24 +160,22 @@
   box-shadow: 0 10px 24px rgba(200, 72, 31, 0.08);
 }
 .adm-stat-label { color: var(--muted); font-weight: 500; }
-.adm-stat-num { font-family: var(--adm-display); font-weight: 900; font-size: 60px; line-height: 1.05; margin: 8px 0 2px; letter-spacing: -.02em; color: var(--ink); }
+.adm-stat-num { font-family: var(--adm-display); font-weight: 900; font-size: 44px; line-height: 1.05; margin: 8px 0 2px; letter-spacing: -.02em; color: var(--ink); }
 .adm-stat-note { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
 
 /* Perbaikan CTA ("Kelola pengguna", "Kelola produk", "Tinjau laporan") + Hover */
 .adm-stat-cta {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   margin-top: auto;
-  background: var(--peach);
+  background: transparent;
   color: var(--brand);
   font-weight: 700;
   font-size: 13px;
-  padding: 7px 16px;
-  border-radius: 999px;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 6px rgba(200, 72, 31, 0.06);
+  padding: 0;
+  transition: color 0.2s ease;
 }
+.adm-stat:hover .adm-stat-cta { background: transparent; color: var(--brand-hover); box-shadow: none; transform: none; text-decoration: underline; }
 
 .adm-stat:hover .adm-stat-cta {
   background: var(--brand);
@@ -202,10 +200,9 @@
 .adm-scroll { overflow-x: auto; }
 .adm-table { width: 100%; border-collapse: collapse; min-width: 640px; }
 .adm-table th, .adm-table td { text-align: left; padding: 14px 24px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.adm-table th { background: #f7edd8; color: #524436; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border-bottom: 2px solid var(--line); }
+.adm-table th { background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; border-bottom: 1px solid var(--line); }
 .adm-table td { border-bottom: 1px solid #f1e5d4; }
-.adm-table tbody tr:nth-child(even) td { background: #fffcf7; }
-.adm-table tbody tr:hover td { background: #fdf3e5; }
+.adm-table tbody tr:hover td { background: #fdf8ef; }
 .adm-table td small { color: var(--muted); display: block; }
 .adm-clamp { max-width: 360px; }
 .adm-empty { padding: 56px 24px; text-align: center; color: var(--muted); }
@@ -322,7 +319,7 @@
 .adm-cats { margin-top: 18px; }
 .adm-cat { display: grid; grid-template-columns: minmax(0, 1fr) 90px 24px; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 6px; }
 .adm-cat-bar { height: 8px; background: var(--muted-bg); border-radius: 999px; overflow: hidden; }
-.adm-cat-bar i { display: block; height: 100%; background: var(--hot); border-radius: 999px; }
+.adm-cat-bar i { display: block; height: 100%; background: var(--series-1); border-radius: 999px; }
 .adm-cat b { text-align: right; }
 
 /* ---------- Jejak Kasus / Timeline ---------- */
@@ -435,8 +432,8 @@
   font-weight: 600;
 }
 .adm-q-rep {
-  background: #e3effa;
-  color: #175287;
+  background: #f2e8da;
+  color: #726559;
 }
 .adm-q-app {
   background: #f2e8da;
@@ -711,3 +708,8 @@
   text-underline-offset: 3px;
 }
 .adm-tb-clear:hover { color: #c24a28; }
+/* Wadah portal modal: jangan ikut menutupi halaman */
+.adm-root.adm-portal {
+  min-height: 0;
+  background: transparent;
+}
