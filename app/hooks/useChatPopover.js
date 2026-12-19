@@ -89,6 +89,48 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   const messages = activeChatId ? allMessages[activeChatId] || [] : [];
   const currentChat = chats.find((c) => c.id === activeChatId);
 
+  const resetMsgTools = useCallback(() => {
+    clearTimeout(longPressTimerRef.current);
+    setIsSelectMode(false);
+    setSelectedMsgIds([]);
+    setEditingMsgId(null);
+    setEditDraftText("");
+    setActionMenuMsg(null);
+    setPendingDeleteTarget(null);
+  }, []);
+
+  // Sinkronkan chat aktif saat pendingChatId masuk dari ProductDetail / requestOpenChat
+  useEffect(() => {
+    if (!pendingChatId) return;
+    setInternalActiveChatId(pendingChatId);
+    resetMsgTools();
+  }, [pendingChatId, resetMsgTools]);
+
+  // Fallback listener untuk event buka popover chat dari luar
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onOpenPopover = (event) => {
+      const detail = event?.detail || {};
+      const targetKey = String(detail.storeId || detail.storeName || "").toLowerCase();
+      if (!targetKey) return;
+
+      const matched = chats.find((c) => {
+        const candidates = [c.id, c.storeId, c.sellerId, c.storeName, c.title]
+          .filter(Boolean)
+          .map((v) => String(v).toLowerCase());
+        return candidates.includes(targetKey);
+      });
+
+      if (matched?.id) {
+        setInternalActiveChatId(matched.id);
+        resetMsgTools();
+      }
+    };
+
+    window.addEventListener("reown:open-chat-popover", onOpenPopover);
+    return () => window.removeEventListener("reown:open-chat-popover", onOpenPopover);
+  }, [chats, resetMsgTools]);
+
   const currentBlockStatus = useMemo(
     () =>
       getBlockStatus(
@@ -145,24 +187,27 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     return () => clearTimeout(timer);
   }, [highlightedMsgId, activeChatId]);
 
-  const stopActiveShare = useCallback((chatId, messageId) => {
-    setActiveShare((prev) => {
-      if (!prev) return null;
-      if (messageId && prev.messageId !== messageId) return prev;
-      return null;
-    });
-    if (chatId && messageId) {
-      updateMessage(chatId, messageId, (prevMsg) => ({
-        ...prevMsg,
-        text: prevMsg.location?.isInstant
-          ? prevMsg.text
-          : "Berbagi lokasi telah dihentikan",
-        location: prevMsg.location
-          ? { ...prevMsg.location, isSharing: false }
-          : null,
-      }));
-    }
-  }, [updateMessage]);
+  const stopActiveShare = useCallback(
+    (chatId, messageId) => {
+      setActiveShare((prev) => {
+        if (!prev) return null;
+        if (messageId && prev.messageId !== messageId) return prev;
+        return null;
+      });
+      if (chatId && messageId) {
+        updateMessage(chatId, messageId, (prevMsg) => ({
+          ...prevMsg,
+          text: prevMsg.location?.isInstant
+            ? prevMsg.text
+            : "Berbagi lokasi telah dihentikan",
+          location: prevMsg.location
+            ? { ...prevMsg.location, isSharing: false }
+            : null,
+        }));
+      }
+    },
+    [updateMessage]
+  );
 
   useEffect(() => {
     if (!activeShare) return;
@@ -244,16 +289,6 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     setDraftImageName("");
     setViewOnce(false);
     setShowAttachmentMenu(false);
-  };
-
-  const resetMsgTools = () => {
-    clearTimeout(longPressTimerRef.current);
-    setIsSelectMode(false);
-    setSelectedMsgIds([]);
-    setEditingMsgId(null);
-    setEditDraftText("");
-    setActionMenuMsg(null);
-    setPendingDeleteTarget(null);
   };
 
   const handleClose = () => {

@@ -81,21 +81,36 @@ export default function BuyerNavbar() {
   const [externalChatId, setExternalChatId] = useState(null);
 
   const { totalCartItems } = useCart();
-  const { unreadChatCount } = useChat();
+  const {
+    unreadChatCount,
+    isPopoverOpen,
+    closePopover,
+    pendingChatId,
+    clearPending,
+  } = useChat();
   const { notifications } = useNotification();
   const { open: openCart } = useCartDrawer();
   const pathname = usePathname();
 
   useEffect(() => {
+    if (!isPopoverOpen) return;
+    setMenuOpen(false);
+    if (pendingChatId) setExternalChatId(pendingChatId);
+    setActivePopover("chat");
+  }, [isPopoverOpen, pendingChatId]);
+
+  useEffect(() => {
     const handleOpenChatEvent = (e) => {
-      if (e.detail && e.detail.chatId) {
-        setExternalChatId(e.detail.chatId);
-      }
+      const chatId = e?.detail?.chatId;
+      if (chatId) setExternalChatId(chatId);
+      setMenuOpen(false);
       setActivePopover("chat");
     };
 
+    window.addEventListener("reown:open-chat-popover", handleOpenChatEvent);
     window.addEventListener("open-buyer-chat", handleOpenChatEvent);
     return () => {
+      window.removeEventListener("reown:open-chat-popover", handleOpenChatEvent);
       window.removeEventListener("open-buyer-chat", handleOpenChatEvent);
     };
   }, []);
@@ -106,7 +121,10 @@ export default function BuyerNavbar() {
 
   const togglePopover = (name) => {
     setMenuOpen(false);
-    if (name !== "chat") setExternalChatId(null);
+    if (name !== "chat") {
+      setExternalChatId(null);
+      closePopover?.();
+    }
     setActivePopover((prev) => (prev === name ? null : name));
   };
 
@@ -115,12 +133,14 @@ export default function BuyerNavbar() {
   const handleOpenCart = () => {
     setMenuOpen(false);
     setActivePopover(null);
+    closePopover?.();
     openCart();
   };
 
   const scrollToFooter = () => {
     setMenuOpen(false);
     setActivePopover(null);
+    closePopover?.();
     setTimeout(() => {
       const el = document.getElementById("footer") || document.querySelector("footer");
       if (el) el.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -176,7 +196,7 @@ export default function BuyerNavbar() {
                 type="button"
                 onClick={() => togglePopover(id)}
                 aria-label={label}
-                className={iconClass(activePopover === id)}
+                className={iconClass(activePopover === id || (id === "chat" && isPopoverOpen))}
               >
                 <Icon size={19} strokeWidth={2} />
                 <Badge value={count} />
@@ -273,13 +293,18 @@ export default function BuyerNavbar() {
       </ScrollAwareHeader>
 
       <ChatPopover
-        isOpen={activePopover === "chat"}
+        isOpen={activePopover === "chat" || isPopoverOpen}
         onClose={() => {
           setActivePopover(null);
           setExternalChatId(null);
+          closePopover?.();
+          clearPending?.();
         }}
         externalActiveChatId={externalChatId}
-        onClearActiveChat={() => setExternalChatId(null)}
+        onClearActiveChat={() => {
+          setExternalChatId(null);
+          clearPending?.();
+        }}
       />
       <NotificationPopover isOpen={activePopover === "notif"} onClose={() => setActivePopover(null)} />
       <ProfilePopover isOpen={activePopover === "profile"} onClose={() => setActivePopover(null)} />

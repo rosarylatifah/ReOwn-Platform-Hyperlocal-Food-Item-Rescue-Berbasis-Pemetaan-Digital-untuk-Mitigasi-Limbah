@@ -1,30 +1,77 @@
 "use client";
 
-import React, { useState } from 'react';
-import { Plus, MapPin, X, Minus, ShoppingCart, AlertCircle } from 'lucide-react';
-import { useCart } from '@/app/pembeli/context/cart';
-import { useChat } from '@/app/context/chat';
-import { useProfile } from '@/app/context/profile'; // BARU
-import { areaOf } from '@/lib/locationPrivacy';
-import { ProductBadges, PriceBlock, ProductFacts } from './ProductExtras';
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Plus,
+  MapPin,
+  X,
+  Minus,
+  ShoppingCart,
+  AlertCircle,
+  MessageCircle,
+} from "lucide-react";
+import { useCart } from "@/app/pembeli/context/cart";
+import { useChat } from "@/app/context/chat";
+import { useProfile } from "@/app/context/profile";
+import { areaOf } from "@/lib/locationPrivacy";
+import { extractStorePhone, buildWhatsAppUrl } from "@/lib/chatHelpers";
+import { ProductBadges, PriceBlock, ProductFacts } from "./ProductExtras";
+
+function WhatsAppIcon({ size = 18 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M20.52 3.48A11.82 11.82 0 0 0 12.07 0C5.49 0 .14 5.35.14 11.93c0 2.1.55 4.16 1.6 5.97L0 24l6.27-1.64a11.88 11.88 0 0 0 5.8 1.48h.01c6.58 0 11.93-5.35 11.93-11.93 0-3.19-1.24-6.19-3.49-8.43Zm-8.44 18.35h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.72.97.99-3.63-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.46 4.44-9.9 9.91-9.9 2.64 0 5.13 1.03 7 2.9a9.84 9.84 0 0 1 2.9 7c0 5.46-4.45 9.9-9.91 9.9Zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.05 1.02-1.05 2.5s1.07 2.9 1.22 3.1c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.72.23 1.37.2 1.89.12.58-.09 1.76-.72 2.01-1.41.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z" />
+    </svg>
+  );
+}
 
 export default function ProductDetail({ product, onClose, onAddToCart, onReport }) {
-  // Semua hook harus berada SEBELUM early return
+  const router = useRouter();
   const { getItemQuantityInCart, getProductStock, addToCart } = useCart();
   const { requestOpenChat } = useChat();
-  const { profile } = useProfile(); // BARU
+  const { profile } = useProfile();
+
   const [quantity, setQuantity] = useState(1);
+  const [contactNotice, setContactNotice] = useState("");
+
+  useEffect(() => {
+    if (!product || typeof window === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    document.body.style.overflow = "hidden";
+    document.body.style.paddingRight = "0px";
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
+    };
+  }, [product]);
 
   if (!product) return null;
 
-  // Stok riil toko (sudah terpotong jika ada order yang dikirim)
-  const totalStock = getProductStock ? getProductStock(product) : (product.stock || 5);
-
-  // Jumlah produk ini yang sudah ada di keranjang
+  const totalStock = getProductStock ? getProductStock(product) : product.stock || 5;
   const quantityInCart = getItemQuantityInCart(product.id);
-
-  // Batas maksimal yang masih bisa ditambahkan
   const availableStock = totalStock - quantityInCart;
+
+  const storeId =
+    product.storeId ??
+    product.sellerId ??
+    product.sellerName ??
+    product.store ??
+    product.merchant;
+  const storeName = product.sellerName || product.store || product.merchant || "Toko Penjual";
+
+  const sellerStore = profile?.sellerStore || {};
+  const buyerProfile = profile?.buyer || profile || {};
+  const rawPhone = extractStorePhone(product, sellerStore);
+  const waUrl = buildWhatsAppUrl(rawPhone, { storeName, productName: product.name });
 
   const handleIncrease = () => {
     if (quantity < availableStock) setQuantity((prev) => prev + 1);
@@ -49,162 +96,237 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
     if (onClose) onClose();
   };
 
-  const handleContactSeller = () => {
-    requestOpenChat({
-      storeId: product.storeId ?? product.sellerId ?? product.sellerName ?? product.store ?? product.merchant,
-      storeName: product.sellerName || product.store || product.merchant,
-      buyerName: profile?.name,   // BARU
-      buyerEmail: profile?.email, // BARU
+  const handleOpenWebsiteChat = () => {
+    setContactNotice("");
+    requestOpenChat?.({
+      storeId,
+      storeName,
+      buyerName: buyerProfile?.name || "",
+      buyerEmail: buyerProfile?.email || "",
+      productName: product.name,
     });
     if (onClose) onClose();
+  };
+
+  const handleOpenWhatsApp = () => {
+    if (!waUrl) {
+      setContactNotice("Nomor WA penjual belum tersedia.");
+      return;
+    }
+    setContactNotice("");
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const handleOpenStorePage = () => {
+    const slug = encodeURIComponent(String(storeName || storeId || "toko").trim());
+    if (onClose) onClose();
+    router.push(`/pembeli/toko/${slug}`);
   };
 
   return (
     <div
       className="pd-overlay"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && onClose) onClose();
+      }}
       style={{
-        position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-        backgroundColor: 'rgba(0, 0, 0, 0.5)', backdropFilter: 'blur(4px)',
-        zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '20px', boxSizing: 'border-box'
+        position: "fixed",
+        inset: 0,
+        width: "100vw",
+        height: "100dvh",
+        backgroundColor: "rgba(0, 0, 0, 0.5)",
+        backdropFilter: "blur(4px)",
+        zIndex: 1100,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "20px",
+        boxSizing: "border-box",
+        overscrollBehavior: "contain",
       }}
     >
       <style jsx>{`
         .btn-qty:hover:not(:disabled) {
-          background-color: #F3F4F6 !important;
-          border-color: #D95A36 !important;
-          color: #D95A36 !important;
+          background-color: #f3f4f6 !important;
+          border-color: #d95a36 !important;
+          color: #d95a36 !important;
         }
         .btn-qty:active:not(:disabled) {
           transform: scale(0.95);
         }
         .btn-cart:hover:not(:disabled) {
-          background-color: #333333 !important;
-          border-color: #D95A36 !important;
-          box-shadow: 0 6px 16px rgba(217, 90, 54, 0.25) !important;
+          background-color: #2c2c2c !important;
+          box-shadow: 0 8px 20px rgba(26, 26, 26, 0.22) !important;
+          transform: translateY(-1px);
         }
         .btn-cart:active:not(:disabled) {
           transform: scale(0.98);
         }
-        .btn-close:hover {
-          background-color: #D1D5DB !important;
-          color: #1A1A1A !important;
+        .btn-contact:hover {
+          background-color: #d95a36 !important;
+          border-color: #d95a36 !important;
+          color: #ffffff !important;
+          box-shadow: 0 8px 20px rgba(217, 90, 54, 0.28) !important;
+          transform: translateY(-1px);
         }
-
-        /* ===== KHUSUS MOBILE (desktop tidak terpengaruh) ===== */
-        @media (max-width: 767px) {
-          .pd-card {
-            max-width: 420px !important;
-            max-height: 86dvh !important;
-            padding: 16px !important;
-            gap: 12px !important;
-          }
-          .pd-image {
-            height: 190px !important;
-          }
-          .pd-info {
-            gap: 10px !important;
-          }
-          .pd-close {
-            top: 26px !important;
-            right: 26px !important;
-            width: 36px !important;
-            height: 36px !important;
-          }
-          .pd-report {
-            top: 26px !important;
-            right: 70px !important;
-            height: 36px !important;
-          }
-          .pd-title {
-            font-size: 20px !important;
-          }
-          .pd-desc {
-            font-size: 14px !important;
-            line-height: 1.6 !important;
-          }
-          .btn-qty {
-            width: 40px !important;
-            height: 40px !important;
-          }
-          .pd-cart {
-            padding: 14px !important;
-            font-size: 14px !important;
-          }
+        .btn-contact:active {
+          transform: scale(0.98);
+        }
+        .btn-close:hover {
+          background-color: #e5e7eb !important;
+          color: #1a1a1a !important;
+        }
+        .btn-wa-mini:hover {
+          background-color: #16a34a !important;
+          border-color: #16a34a !important;
+          color: #ffffff !important;
+          box-shadow: 0 8px 20px rgba(22, 163, 74, 0.28) !important;
+          transform: translateY(-1px);
+        }
+        .btn-wa-mini:active {
+          transform: scale(0.96);
+        }
+        .store-link-btn:hover {
+          color: #d95a36 !important;
+          text-decoration: underline !important;
         }
       `}</style>
 
       <div
         className="pd-card"
         style={{
-          backgroundColor: '#FFF', borderRadius: '24px', width: '100%', maxWidth: '480px',
-          maxHeight: '90vh', overflowY: 'auto', padding: '20px', position: 'relative',
-          boxShadow: '0 12px 40px rgba(0, 0, 0, 0.15)',
-          display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: 'Inter, sans-serif'
+          backgroundColor: "#FFF",
+          borderRadius: "24px",
+          width: "100%",
+          maxWidth: "480px",
+          height: "min(90vh, 720px)",
+          padding: "20px",
+          position: "relative",
+          boxShadow: "0 12px 40px rgba(0, 0, 0, 0.15)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "14px",
+          overflow: "hidden",
+          fontFamily: "Inter, sans-serif",
         }}
       >
-        {/* TOMBOL TUTUP (X) */}
         <button
+          type="button"
           onClick={onClose}
           className="btn-close pd-close"
           aria-label="Tutup"
           style={{
-            position: 'absolute', top: '30px', right: '30px', zIndex: 2,
-            backgroundColor: 'rgba(255,255,255,0.95)', boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-            border: 'none', borderRadius: '50%', width: '32px', height: '32px',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#4B5563',
-            transition: 'all 0.2s ease'
+            position: "absolute",
+            top: "30px",
+            right: "30px",
+            zIndex: 5,
+            backgroundColor: "rgba(255,255,255,0.95)",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+            border: "none",
+            borderRadius: "50%",
+            width: "32px",
+            height: "32px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            color: "#4B5563",
           }}
         >
           <X size={16} />
         </button>
 
-        {/* TOMBOL LAPORKAN (di sebelah tombol tutup) */}
         {onReport && (
           <button
             type="button"
             onClick={onReport}
             title="Laporkan produk"
             aria-label="Laporkan produk"
-            className="pd-report absolute right-[72px] top-[30px] z-[2] shadow-md inline-flex h-8 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-600 transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
+            className="pd-report absolute right-[72px] top-[30px] z-[5] inline-flex h-8 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-600 shadow-md transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
           >
             <AlertCircle size={14} /> Laporkan
           </button>
         )}
 
-        {/* KOLOM KIRI: GAMBAR PRODUK */}
         <div
           className="pd-image"
           style={{
-            width: '100%', height: '240px', flexShrink: 0, backgroundColor: '#F9FAFB',
-            border: '1px solid #E5E7EB', borderRadius: '16px', overflow: 'hidden',
-            display: 'flex', alignItems: 'center', justifyContent: 'center'
+            width: "100%",
+            height: "230px",
+            flexShrink: 0,
+            backgroundColor: "#F9FAFB",
+            border: "1px solid #E5E7EB",
+            borderRadius: "16px",
+            overflow: "hidden",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
           }}
         >
           {product.image ? (
-            <img src={product.image} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img
+              src={product.image}
+              alt={product.name}
+              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            />
           ) : (
             <span>Gambar Produk</span>
           )}
         </div>
 
-        {/* KOLOM KANAN: DETAIL INFORMASI */}
-        <div className="pd-info" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div
+          className="pd-info"
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: "auto",
+            paddingTop: "4px",
+            paddingRight: "4px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "12px",
+            overscrollBehavior: "contain",
+          }}
+        >
           <ProductBadges product={product} />
-          <h2 className="pd-title" style={{ fontFamily: 'Fraunces, serif', fontSize: '22px', fontWeight: 'bold', color: '#1A1A1A', margin: 0 }}>
+          <h2
+            className="pd-title"
+            style={{
+              fontFamily: "Fraunces, serif",
+              fontSize: "22px",
+              fontWeight: "bold",
+              color: "#1A1A1A",
+              margin: 0,
+            }}
+          >
             {product.name}
           </h2>
 
-          <p className="pd-desc" style={{ fontSize: '13px', color: '#555', margin: 0, lineHeight: '1.5' }}>
+          <p className="pd-desc" style={{ fontSize: "13px", color: "#555", margin: 0, lineHeight: "1.5" }}>
             {product.description || `${product.name} berkualitas segar dan siap diselamatkan di toko ini.`}
           </p>
 
-          <span style={{ fontSize: '13px', fontWeight: '600', color: '#1A1A1A', marginTop: '2px' }}>
-            {product.sellerName || product.store || product.merchant || 'Nama Toko'}
-          </span>
+          <button
+            type="button"
+            onClick={handleOpenStorePage}
+            className="store-link-btn"
+            style={{
+              width: "fit-content",
+              padding: 0,
+              border: "none",
+              background: "transparent",
+              fontSize: "13px",
+              fontWeight: "600",
+              color: "#1A1A1A",
+              marginTop: "2px",
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            {storeName}
+          </button>
 
-          {/* Hanya nama area, bukan alamat lengkap */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#666' }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "12px", color: "#666" }}>
             <MapPin size={14} color="#D95A36" />
             <span>{areaOf(product.location || "Batam")}</span>
           </div>
@@ -212,79 +334,150 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
           <PriceBlock product={product} />
           <ProductFacts product={product} />
 
-          <div style={{ fontSize: '12px', fontWeight: '600', color: availableStock > 0 ? '#16A34A' : '#DC2626' }}>
+          <div
+            style={{
+              fontSize: "12px",
+              fontWeight: "600",
+              color: availableStock > 0 ? "#16A34A" : "#DC2626",
+            }}
+          >
             {availableStock > 0
               ? `Sisa Stok Toko: ${totalStock} porsi`
-              : 'Stok Toko Habis / Sudah di Keranjang!'}
+              : "Stok Toko Habis / Sudah di Keranjang!"}
             {quantityInCart > 0 && ` (${quantityInCart} porsi di keranjang)`}
           </div>
 
-          {/* KUANTITAS */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '6px' }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "6px" }}>
             <button
+              type="button"
               onClick={handleDecrease}
               disabled={quantity <= 1 || availableStock <= 0}
               className="btn-qty"
               style={{
-                width: '32px', height: '32px', borderRadius: '8px', border: '1px solid #D1D5DB',
-                backgroundColor: '#FFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                cursor: quantity <= 1 || availableStock <= 0 ? 'not-allowed' : 'pointer',
-                opacity: quantity <= 1 || availableStock <= 0 ? 0.5 : 1, transition: 'all 0.2s ease'
+                width: "32px",
+                height: "32px",
+                borderRadius: "8px",
+                border: "1px solid #D1D5DB",
+                backgroundColor: "#FFF",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: quantity <= 1 || availableStock <= 0 ? "not-allowed" : "pointer",
+                opacity: quantity <= 1 || availableStock <= 0 ? 0.5 : 1,
               }}
             >
               <Minus size={14} color="#374151" />
             </button>
 
-            <span style={{ fontSize: '14px', fontWeight: 'bold', minWidth: '20px', textAlign: 'center' }}>
+            <span style={{ fontSize: "14px", fontWeight: "bold", minWidth: "20px", textAlign: "center" }}>
               {availableStock > 0 ? quantity : 0}
             </span>
 
             <button
+              type="button"
               onClick={handleIncrease}
               disabled={quantity >= availableStock || availableStock <= 0}
               className="btn-qty"
               style={{
-                width: '32px', height: '32px', borderRadius: '8px', border: '1px solid #D1D5DB',
-                backgroundColor: '#FFF', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                cursor: quantity >= availableStock || availableStock <= 0 ? 'not-allowed' : 'pointer',
-                opacity: quantity >= availableStock || availableStock <= 0 ? 0.5 : 1, transition: 'all 0.2s ease'
+                width: "32px",
+                height: "32px",
+                borderRadius: "8px",
+                border: "1px solid #D1D5DB",
+                backgroundColor: "#FFF",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: quantity >= availableStock || availableStock <= 0 ? "not-allowed" : "pointer",
+                opacity: quantity >= availableStock || availableStock <= 0 ? 0.5 : 1,
               }}
             >
               <Plus size={14} color="#374151" />
             </button>
           </div>
 
-          {/* TOMBOL TAMBAH KE KERANJANG */}
           <button
+            type="button"
             onClick={handleAddToCart}
             disabled={availableStock <= 0}
             className="btn-cart pd-cart"
             style={{
-              marginTop: '10px', width: '100%', padding: '12px', borderRadius: '14px',
-              border: '1.5px solid transparent',
-              backgroundColor: availableStock <= 0 ? '#9CA3AF' : '#1A1A1A',
-              color: '#FFF', fontSize: '13px', fontWeight: '600',
-              cursor: availableStock <= 0 ? 'not-allowed' : 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-              transition: 'all 0.2s ease'
+              marginTop: "6px",
+              width: "100%",
+              padding: "12px",
+              borderRadius: "14px",
+              border: "1.5px solid transparent",
+              backgroundColor: availableStock <= 0 ? "#9CA3AF" : "#1A1A1A",
+              color: "#FFF",
+              fontSize: "13px",
+              fontWeight: "600",
+              cursor: availableStock <= 0 ? "not-allowed" : "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "8px",
+              transition: "all 0.2s ease",
             }}
           >
             <ShoppingCart size={16} />
-            {availableStock <= 0 ? 'Stok Tidak Mencukupi' : '+ Tambah ke Keranjang'}
+            {availableStock <= 0 ? "Stok Tidak Mencukupi" : "+ Tambah ke Keranjang"}
           </button>
 
-          {/* TOMBOL HUBUNGI PENJUAL (di luar tombol keranjang) */}
-          <button
-            type="button"
-            onClick={handleContactSeller}
-            style={{
-              marginTop: '8px', width: '100%', padding: '12px', borderRadius: '14px',
-              border: '1.5px solid #D95A36', backgroundColor: '#FFF', color: '#D95A36',
-              fontSize: '13px', fontWeight: '600', cursor: 'pointer'
-            }}
-          >
-            Hubungi Penjual
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "2px" }}>
+            <button
+              type="button"
+              onClick={handleOpenWebsiteChat}
+              className="btn-contact"
+              style={{
+                flex: 1,
+                padding: "12px",
+                borderRadius: "14px",
+                border: "1.5px solid #D95A36",
+                backgroundColor: "#FFF",
+                color: "#D95A36",
+                fontSize: "13px",
+                fontWeight: "600",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                transition: "all 0.2s ease",
+              }}
+            >
+              <MessageCircle size={16} />
+              Hubungi Penjual
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenWhatsApp}
+              title="Chat via WhatsApp"
+              aria-label="Chat via WhatsApp"
+              className="btn-wa-mini"
+              style={{
+                width: "44px",
+                height: "44px",
+                flexShrink: 0,
+                borderRadius: "14px",
+                border: "1.5px solid #16A34A",
+                backgroundColor: "#F0FDF4",
+                color: "#16A34A",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                transition: "all 0.2s ease",
+              }}
+            >
+              <WhatsAppIcon size={18} />
+            </button>
+          </div>
+
+          {contactNotice && (
+            <p style={{ margin: 0, fontSize: "11px", color: "#B91C1C", fontWeight: "500" }}>
+              {contactNotice}
+            </p>
+          )}
         </div>
       </div>
     </div>

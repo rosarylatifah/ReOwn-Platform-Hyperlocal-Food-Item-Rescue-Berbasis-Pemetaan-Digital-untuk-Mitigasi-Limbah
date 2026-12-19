@@ -18,6 +18,7 @@ const BLOCKS_STORAGE_KEY = "reown:chat-blocks:v1";
 const REPORTS_STORAGE_KEY = "reown:chat-reports:v1";
 const BLOCKS_EVENT = "reown:chat-blocks-updated";
 const REPORTS_EVENT = "reown:chat-reports-updated";
+const OPEN_POPOVER_EVENT = "reown:open-chat-popover";
 
 const norm = (v) => String(v || "").trim().toLowerCase();
 
@@ -71,6 +72,7 @@ export function ChatProvider({ children, role: explicitRole }) {
 
   const [data, setData] = useState(EMPTY_CHAT_DATA);
   const [pendingChatId, setPendingChatId] = useState(null);
+  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [blocks, setBlocks] = useState([]);
   const [reports, setReports] = useState([]);
 
@@ -81,6 +83,7 @@ export function ChatProvider({ children, role: explicitRole }) {
       setBlocks([]);
       setReports([]);
       setPendingChatId(null);
+      setIsPopoverOpen(false);
       return;
     }
 
@@ -103,14 +106,20 @@ export function ChatProvider({ children, role: explicitRole }) {
     const onReportsEvent = () => {
       setReports(readJsonArray(REPORTS_STORAGE_KEY).filter((r) => norm(r.ownerEmail) === currentEmail));
     };
+    const onOpenPopoverEvent = (e) => {
+      if (e?.detail?.chatId) setPendingChatId(e.detail.chatId);
+      setIsPopoverOpen(true);
+    };
 
     window.addEventListener("storage", onStorage);
     window.addEventListener(BLOCKS_EVENT, onBlocksEvent);
     window.addEventListener(REPORTS_EVENT, onReportsEvent);
+    window.addEventListener(OPEN_POPOVER_EVENT, onOpenPopoverEvent);
     return () => {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener(BLOCKS_EVENT, onBlocksEvent);
       window.removeEventListener(REPORTS_EVENT, onReportsEvent);
+      window.removeEventListener(OPEN_POPOVER_EVENT, onOpenPopoverEvent);
     };
   }, [hydrated, currentEmail]);
 
@@ -250,7 +259,10 @@ export function ChatProvider({ children, role: explicitRole }) {
                 ? {
                     ...c,
                     buyerEmail: c.buyerEmail || buyerEmail,
-                    buyerName: role === "buyer" && currentName ? currentName : info.buyerName || c.buyerName,
+                    buyerName:
+                      role === "buyer" && currentName
+                        ? currentName
+                        : info.buyerName || c.buyerName,
                   }
                 : c
             ),
@@ -279,14 +291,43 @@ export function ChatProvider({ children, role: explicitRole }) {
     [update, role, currentEmail, currentName]
   );
 
-  const requestOpenChat = useCallback((info) => setPendingChatId(openChat(info)), [openChat]);
+  const openPopover = useCallback((chatId = null) => {
+    if (chatId) setPendingChatId(chatId);
+    setIsPopoverOpen(true);
+  }, []);
+
+  const closePopover = useCallback(() => {
+    setIsPopoverOpen(false);
+  }, []);
+
+  const requestOpenChat = useCallback(
+    (info) => {
+      const chatId = openChat(info);
+      setPendingChatId(chatId);
+      setIsPopoverOpen(true);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent(OPEN_POPOVER_EVENT, {
+            detail: { ...info, chatId },
+          })
+        );
+      }
+      return chatId;
+    },
+    [openChat]
+  );
+
   const clearPending = useCallback(() => setPendingChatId(null), []);
 
   const sendMessage = useCallback(
     (chatId, textOrPayload, extraPayload = {}) => {
       if (!currentEmail) return null;
       const chatObj = readChatStorage().chats.find((c) => c.id === chatId);
-      const counterpartName = chatObj ? (role === "buyer" ? chatObj.storeName : chatObj.buyerName) : "";
+      const counterpartName = chatObj
+        ? role === "buyer"
+          ? chatObj.storeName
+          : chatObj.buyerName
+        : "";
       const status = getBlockStatus(chatId, counterpartName);
       if (status.isBlocked) return null;
 
@@ -547,6 +588,10 @@ export function ChatProvider({ children, role: explicitRole }) {
         requestOpenChat,
         pendingChatId,
         clearPending,
+        isPopoverOpen,
+        openPopover,
+        closePopover,
+        setIsPopoverOpen,
       }}
     >
       {children}

@@ -45,6 +45,9 @@ function getCroppedDataUrl(image, completedCrop) {
 
 export function useEditProfileDrawer() {
   const { profile, updateProfile, isDrawerOpen, closeDrawer } = useProfile();
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+
   const fileInputRef = useRef(null);
   const imgRef = useRef(null);
   const toastTimerRef = useRef(null);
@@ -82,16 +85,19 @@ export function useEditProfileDrawer() {
 
   useEffect(() => {
     if (!isDrawerOpen) return;
+    const current = profileRef.current || {};
+    const buyer = current.buyer || {};
+
     setForm({
-      name: profile.name || "",
-      email: profile.email || "",
-      phone: profile.phone || "",
-      address: profile.address || "Batam, Indonesia",
-      avatar: profile.avatar || "",
+      name: buyer.name ?? current.name ?? "",
+      email: buyer.email ?? current.email ?? "",
+      phone: buyer.phone ?? current.phone ?? "",
+      address: buyer.address ?? current.address ?? "Batam, Indonesia",
+      avatar: buyer.avatar ?? current.avatar ?? "",
     });
     setSavedNotice(false);
     resetCropState();
-  }, [isDrawerOpen, profile, resetCropState]);
+  }, [isDrawerOpen, resetCropState]);
 
   useEffect(() => {
     if (!isDrawerOpen) return;
@@ -151,11 +157,22 @@ export function useEditProfileDrawer() {
   const handleSubmit = useCallback(
     (e) => {
       e.preventDefault();
+      const trimmedName = form.name.trim();
+      const trimmedPhone = form.phone.trim();
+      const trimmedAddress = form.address.trim() || "Batam, Indonesia";
+
       updateProfile({
-        name: form.name.trim(),
-        phone: form.phone.trim(),
-        address: form.address.trim() || "Batam, Indonesia",
+        name: trimmedName,
+        phone: trimmedPhone,
+        address: trimmedAddress,
         avatar: form.avatar,
+        buyer: {
+          ...(profileRef.current?.buyer || {}),
+          name: trimmedName,
+          phone: trimmedPhone,
+          address: trimmedAddress,
+          avatar: form.avatar,
+        },
       });
 
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
