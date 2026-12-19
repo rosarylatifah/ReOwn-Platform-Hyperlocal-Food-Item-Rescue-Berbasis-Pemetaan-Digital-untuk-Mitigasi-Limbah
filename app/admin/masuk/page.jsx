@@ -148,11 +148,6 @@ export default function AdminLoginPage() {
           {errors.password && (
             <p role="alert" className="mt-1 text-xs font-medium text-red-600">{errors.password}</p>
           )}
-          <div className="mt-1.5 text-right">
-            <Link href="/admin/lupa-sandi" className="text-xs font-semibold text-[#E0452A] underline underline-offset-2 hover:text-[#C24A28]">
-              Lupa Kata Sandi?
-            </Link>
-          </div>
         </div>
 
         {errors.form && (

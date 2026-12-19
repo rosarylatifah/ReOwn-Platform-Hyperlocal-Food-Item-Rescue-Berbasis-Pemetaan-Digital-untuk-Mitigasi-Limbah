@@ -61,6 +61,14 @@ export function useProductManager() {
     setReady(true);
   }, []);
 
+    useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === 'reown:seller-products:v1') setMyProducts(getSellerProducts());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   useEffect(() => {
     if (!ready) return;
     saveSellerProducts(myProducts);
@@ -72,6 +80,7 @@ export function useProductManager() {
     const tick = () =>
       setMyProducts((prev) => {
         const next = prev.map((item) => {
+          if (String(item.status || '').toLowerCase() === 'takedown') return item;
           const scheduled = applySchedule(item);
           // Hormati status Nonaktif manual jika penjual menonaktifkan produk
           if (item.manualStatus === 'Nonaktif') {

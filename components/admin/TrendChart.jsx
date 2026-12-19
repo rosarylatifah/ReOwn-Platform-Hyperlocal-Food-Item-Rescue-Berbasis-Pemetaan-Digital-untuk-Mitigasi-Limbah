@@ -101,7 +101,7 @@ export default function TrendChart({ pickedDay, onPickDay }) {
   const innerW = W - PAD.l - PAD.r;
   const innerH = H - PAD.t - PAD.b;
   const slot = innerW / range;
-  const bar = Math.min(slot * 0.62, 28);
+  const bar = Math.min(slot * 0.5, 18);
   const yOf = (v) => PAD.t + innerH - (v / max) * innerH;
   const ticks = Array.from(new Set([0, Math.ceil(max / 2), max]));
   const labelStep = Math.max(1, Math.ceil(range / 12));
@@ -189,7 +189,7 @@ export default function TrendChart({ pickedDay, onPickDay }) {
                       onBlur={() => setHover(null)}
                     >
                       <rect className="adm-bar-bg" x={PAD.l + i * slot} y={PAD.t - 4} width={slot} height={innerH + 4} rx="6" />
-                      {rep[i] > 0 && <rect x={x} y={yOf(rep[i])} width={bar} height={hR} rx="3" style={{ fill: "var(--hot)" }} />}
+                      {rep[i] > 0 && <rect x={x} y={yOf(rep[i])} width={bar} height={hR} rx="3" style={{ background: "var(--series-1)" }} />}
                       {app[i] > 0 && <rect x={x} y={yOf(rep[i] + app[i])} width={bar} height={hA} rx="3" style={{ fill: "var(--series-2)" }} />}
                       {(i % labelStep === 0 || i === range - 1) && (
                         <text
@@ -238,7 +238,7 @@ export default function TrendChart({ pickedDay, onPickDay }) {
                             <span className="sub">{r.category}</span>
                           </div>
                           <StatusChip tone={reportChip(r).tone}>{reportChip(r).label}</StatusChip>
-                          <button type="button" className="adm-btn adm-btn--sm" onClick={() => { startReview(r.id); setOpenReport(r.id); }}>Lihat</button>
+                          <button type="button" className="adm-act adm-act--ghost" style={{ width: "auto", padding: "0 18px" }} onClick={() => { startReview(r.id); setOpenReport(r.id); }}>Detail</button>
                         </li>
                       ))}
                       {appBy[selIdx].map((a) => (
@@ -248,7 +248,7 @@ export default function TrendChart({ pickedDay, onPickDay }) {
                             <span className="sub">{a.productId ? `Produk “${getProduct(a.productId)?.name ?? "-"}”` : "Sanksi akun"}</span>
                           </div>
                           <StatusChip tone={appealChip(a).tone}>{appealChip(a).label}</StatusChip>
-                          <button type="button" className="adm-btn adm-btn--sm" onClick={() => setOpenAppeal(a.id)}>Lihat</button>
+                          <button type="button" className="adm-act adm-act--ghost" style={{ width: "auto", padding: "0 18px" }} onClick={() => setOpenAppeal(a.id)}>Detail</button>
                         </li>
                       ))}
                     </ul>
