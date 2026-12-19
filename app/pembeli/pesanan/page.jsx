@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Package } from 'lucide-react';
 import { useCart } from '@/app/pembeli/context/cart';
 import { useOrders } from '@/lib/ordersStore';
@@ -29,18 +29,15 @@ export default function BuyerOrders() {
   const { addNotification } = useNotification();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get('tab');
+  const orderIdParam = searchParams.get('orderId');
 
   useOrderCompletion();
 
   const [activeFilter, setActiveFilter] = useState('Menunggu Konfirmasi');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [selectedReportOrder, setSelectedReportOrder] = useState(null);
-
-  useEffect(() => {
-    if (tabParam === 'proses') setActiveFilter('Dalam Proses');
-    if (tabParam === 'selesai') setActiveFilter('Pesanan Selesai');
-    if (tabParam === 'batal') setActiveFilter('Pesanan Dibatalkan');
-  }, [tabParam]);
+  const [highlightOrderId, setHighlightOrderId] = useState(null);
+  const orderRefs = useRef({});
 
   const getStatus = (o) => {
     if (o?.status === 'Selesai' || o?.statusType === 'completed') return 'Pesanan Selesai';
@@ -49,8 +46,48 @@ export default function BuyerOrders() {
     return 'Menunggu Konfirmasi';
   };
 
+  useEffect(() => {
+    if (tabParam === 'proses') setActiveFilter('Dalam Proses');
+    if (tabParam === 'selesai') setActiveFilter('Pesanan Selesai');
+    if (tabParam === 'batal') setActiveFilter('Pesanan Dibatalkan');
+  }, [tabParam]);
+
+  useEffect(() => {
+    if (!orderIdParam || orders.length === 0) return;
+    const target = orders.find((o) => String(o?.id) === String(orderIdParam));
+    if (!target) return;
+
+    setActiveFilter(getStatus(target));
+    setHighlightOrderId(target.id);
+
+    const scrollTimer = setTimeout(() => {
+      orderRefs.current[target.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+
+    const clearTimer = setTimeout(() => {
+      setHighlightOrderId(null);
+    }, 3200);
+
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [orderIdParam, orders.length]);
+
   const handleCancelOrder = (orderId) => {
-    cancelOrder(orderId);
+    const target = orders.find((o) => String(o?.id) === String(orderId));
+    cancelOrder(orderId, {
+      cancelledBy: 'buyer',
+      cancelReason: 'Dibatalkan oleh pembeli',
+    });
+
+    addNotification({
+      role: 'penjual',
+      title: 'Pesanan Dibatalkan Pembeli',
+      message: `Pembeli membatalkan pesanan ${target?.productName || target?.name || 'produk'} sebelum dikonfirmasi.`,
+      type: 'cancel',
+      link: '/penjual/pesanan?tab=Menunggu%20Konfirmasi',
+    });
   };
 
   const countOf = (s) => orders.filter((o) => getStatus(o) === s).length;
@@ -105,26 +142,43 @@ export default function BuyerOrders() {
         {/* LIST KARTU PESANAN */}
         <div className="flex flex-col gap-[18px]">
           {filteredOrders.length > 0 ? (
-            filteredOrders.map((item, index) => (
-              <OrderItemCard
-                key={item?.id || index}
-                item={item}
-                onSelectOrder={setSelectedOrder}
-                onCancelOrder={handleCancelOrder}
-                onReportOrder={(order) => {
-                  setSelectedReportOrder(order);
+            filteredOrders.map((item, index) => {
+              const isHighlighted = String(highlightOrderId) === String(item?.id);
+              return (
+                <div
+                  key={item?.id || index}
+                  ref={(el) => {
+                    if (item?.id) {
+                      if (el) orderRefs.current[item.id] = el;
+                      else delete orderRefs.current[item.id];
+                    }
+                  }}
+                  className={`rounded-[24px] transition-all duration-300 hover:-translate-y-0.5 hover:ring-2 hover:ring-[#D95A36]/50 ${
+                    isHighlighted
+                      ? '-translate-y-0.5 shadow-[0_16px_36px_rgba(217,90,54,0.28)] ring-2 ring-[#D95A36]'
+                      : ''
+                  }`}
+                >
+                  <OrderItemCard
+                    item={item}
+                    onSelectOrder={setSelectedOrder}
+                    onCancelOrder={handleCancelOrder}
+                    onReportOrder={(order) => {
+                      setSelectedReportOrder(order);
 
-                  // Kirim Notif ke Admin saat Pembeli Melaporkan Masalah
-                  addNotification({
-                    role: 'admin',
-                    title: 'Laporan Kendala Baru',
-                    message: `Pembeli melaporkan masalah pada pesanan ${order.productName || 'produk'}.`,
-                    type: 'warning',
-                    link: '/admin/laporan'
-                  });
-                }}
-              />
-            ))
+                      addNotification({
+                        role: 'admin',
+                        orderId: order?.id,
+                        title: 'Laporan Kendala Baru',
+                        message: `Pembeli melaporkan masalah pada pesanan ${order.productName || 'produk'}.`,
+                        type: 'warning',
+                        link: '/admin/laporan'
+                      });
+                    }}
+                  />
+                </div>
+              );
+            })
           ) : (
             <div className="rounded-[22px] bg-white px-6 py-12 text-center text-sm text-stone-500 shadow-[0_12px_30px_rgba(120,70,30,0.08)] ring-1 ring-stone-100">
               Belum ada pesanan dengan status "{activeFilter}".

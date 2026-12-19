@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { LocationProvider } from "@/lib/locationStore";
 import { ChatProvider } from "@/app/context/chat";
 import { NotificationProvider } from "@/app/context/notification";
-import ProfileDrawer from "@/components/profil/ProfileDrawer";
+import ProfileDrawer from "@/components/profil/SellerProfileDrawer";
 
 function SellerAuthGuard({ children }) {
   const { user, hydrated } = useAuth();

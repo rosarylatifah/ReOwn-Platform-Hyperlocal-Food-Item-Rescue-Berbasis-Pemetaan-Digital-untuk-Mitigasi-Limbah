@@ -6,10 +6,12 @@ import {
   ArrowLeft, ShieldCheck, Trash2, Key, X
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { useAuth } from "@/lib/auth";
-import { useProfile } from "@/app/context/profile";
+import { useBuyerProfile } from "@/app/pembeli/context/buyerProfile";
+import { useSellerProfile } from "@/app/penjual/context/sellerProfile";
+import { writeTabRoleMode } from "@/lib/profileStorage";
 import { fraunces } from "@/lib/fonts";
 import ChangePasswordModal from "@/components/profil/popover/ChangePasswordModal";
 import ActiveSessionsModal from "@/components/profil/popover/ActiveSessionsModal";
@@ -53,7 +55,18 @@ function SubHeader({ title, onBack }) {
 
 export default function ProfilePopover({ isOpen, onClose }) {
   const { user, logout, switchRole } = useAuth();
-  const { profile, toggleSellerMode, openDrawer } = useProfile();
+  const {
+    buyerProfile,
+    openDrawer: openBuyerDrawer,
+    closeDrawer: closeBuyerDrawer,
+  } = useBuyerProfile();
+  const {
+    sellerProfile,
+    hasSellerIdentity,
+    openDrawer: openSellerDrawer,
+    closeDrawer: closeSellerDrawer,
+  } = useSellerProfile();
+  const pathname = usePathname() || "";
   const router = useRouter();
 
   const [currentView, setCurrentView] = useState("main");
@@ -74,20 +87,22 @@ export default function ProfilePopover({ isOpen, onClose }) {
 
   if (!isOpen) return null;
 
-  const isSeller = Boolean(profile.isSellerActive);
-  const buyerName = profile.name || user?.nama || "Pengguna ReOwn";
+  const isSeller = pathname.startsWith("/penjual");
+  const buyerName = buyerProfile.name || user?.nama || "Pengguna ReOwn";
+  const email = buyerProfile.email || sellerProfile.email || user?.email || "email@domain.com";
   const sellerStoreName =
-    profile.storeName || user?.storeName || `${buyerName}'s Store`;
+    sellerProfile.storeName || user?.storeName || `${buyerName}'s Store`;
 
   const userData = {
     title: isSeller ? sellerStoreName : buyerName,
-    subtitle: isSeller
-      ? `${buyerName} · ${profile.email || user?.email || "email@domain.com"}`
-      : profile.email || user?.email || "email@domain.com",
-    bio: isSeller ? profile.storeBio || "" : "",
-    avatar:
-      profile.avatar ||
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+    subtitle: isSeller ? `${buyerName} · ${email}` : email,
+    bio: isSeller ? sellerProfile.storeBio || "" : "",
+    avatar: isSeller
+      ? sellerProfile.storeLogo ||
+        buyerProfile.avatar ||
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
+      : buyerProfile.avatar ||
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
   };
 
   const handleClose = () => {
@@ -112,14 +127,20 @@ export default function ProfilePopover({ isOpen, onClose }) {
 
   const handleEditProfile = () => {
     handleClose();
-    openDrawer();
+    if (isSeller) {
+      closeBuyerDrawer();
+      openSellerDrawer();
+    } else {
+      closeSellerDrawer();
+      openBuyerDrawer();
+    }
   };
 
   const doSwitchMode = () => {
     handleClose();
 
     if (isSeller) {
-      toggleSellerMode(false);
+      if (user?.email) writeTabRoleMode(user.email, "buyer");
       if (switchRole) {
         switchRole({ role: "pembeli" });
       }
@@ -128,18 +149,19 @@ export default function ProfilePopover({ isOpen, onClose }) {
     }
 
     const alreadySetup = Boolean(
-      profile.sellerSetupCompleted &&
-        profile.storeName &&
-        typeof profile.storeLat === "number" &&
-        typeof profile.storeLng === "number"
+      hasSellerIdentity ||
+        (sellerProfile.sellerSetupCompleted &&
+          sellerProfile.storeName &&
+          typeof sellerProfile.storeLat === "number" &&
+          typeof sellerProfile.storeLng === "number")
     );
 
-    toggleSellerMode(true);
+    if (user?.email) writeTabRoleMode(user.email, "seller");
     if (switchRole) {
       switchRole({
         role: "penjual",
         storeName: sellerStoreName,
-        storeBio: profile.storeBio || "",
+        storeBio: sellerProfile.storeBio || "",
       });
     }
 

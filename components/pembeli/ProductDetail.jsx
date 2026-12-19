@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { useCart } from "@/app/pembeli/context/cart";
 import { useChat } from "@/app/context/chat";
-import { useProfile } from "@/app/context/profile";
+import { useBuyerProfile } from "@/app/pembeli/context/buyerProfile";
+import { useSellerProfile } from "@/app/penjual/context/sellerProfile";
 import { areaOf } from "@/lib/locationPrivacy";
 import { extractStorePhone, buildWhatsAppUrl } from "@/lib/chatHelpers";
 import { ProductBadges, PriceBlock, ProductFacts } from "./ProductExtras";
@@ -36,7 +37,8 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
   const router = useRouter();
   const { getItemQuantityInCart, getProductStock, addToCart } = useCart();
   const { requestOpenChat } = useChat();
-  const { profile } = useProfile();
+  const { buyerProfile } = useBuyerProfile();
+  const { sellerProfile } = useSellerProfile();
 
   const [quantity, setQuantity] = useState(1);
   const [contactNotice, setContactNotice] = useState("");
@@ -68,9 +70,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
     product.merchant;
   const storeName = product.sellerName || product.store || product.merchant || "Toko Penjual";
 
-  const sellerStore = profile?.sellerStore || {};
-  const buyerProfile = profile?.buyer || profile || {};
-  const rawPhone = extractStorePhone(product, sellerStore);
+  const rawPhone = extractStorePhone(product, sellerProfile);
   const waUrl = buildWhatsAppUrl(rawPhone, { storeName, productName: product.name });
 
   const handleIncrease = () => {

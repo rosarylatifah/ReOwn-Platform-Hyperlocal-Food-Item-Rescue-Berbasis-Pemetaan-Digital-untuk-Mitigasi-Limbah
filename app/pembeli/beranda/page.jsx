@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Store } from 'lucide-react';
 import Link from 'next/link';
 import Reveal from '@/components/ui/Reveal';
 import SectionHeading from '@/components/ui/SectionHeading';
 import { fraunces, gochiHand } from '@/lib/fonts';
 import { slides } from '@/lib/pembeli/dashboardData';
-import { getSharedProducts } from '@/lib/productHelper';
+import { getSharedProducts, PRODUCTS_UPDATED_EVENT } from '@/lib/productHelper';
+import { isExpired } from '@/lib/pembeli/productExpiry';
 import { useCart } from '@/app/pembeli/context/cart';
 import ProductCard from '@/components/pembeli/ProductCard';
 import ProductDetail from '@/components/pembeli/ProductDetail';
@@ -23,6 +24,35 @@ const heroButton =
 const sliderArrow =
   "absolute top-32 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-stone-900 shadow-md backdrop-blur transition-all duration-200 hover:bg-white hover:text-[#D85834] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834] md:top-1/2";
 
+const URGENCY_RANK = {
+  mendadak: 0,
+  mendesak: 0,
+  segera: 1,
+  normal: 2,
+};
+
+function getUrgencyRank(item) {
+  const key = String(item?.urgency || 'Normal').trim().toLowerCase();
+  return key in URGENCY_RANK ? URGENCY_RANK[key] : 3;
+}
+
+function getEarliestDeadlineMs(item) {
+  const candidates = [
+    item?.expiryAt,
+    item?.mendesakAt,
+    item?.segeraAt,
+    item?.urgencyAt,
+    item?.deadline,
+  ];
+  let best = Number.POSITIVE_INFINITY;
+  for (const val of candidates) {
+    if (!val) continue;
+    const t = new Date(val).getTime();
+    if (!Number.isNaN(t) && t < best) best = t;
+  }
+  return best;
+}
+
 export default function BuyerDashboard() {
   const { addToCart } = useCart();
 
@@ -35,24 +65,66 @@ export default function BuyerDashboard() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [reportingProduct, setReportingProduct] = useState(null);
 
-  // Ambil produk asli dari helper localStorage saat halaman dimuat
-  useEffect(() => {
-    setPromoProducts(getSharedProducts());
+  const syncProducts = useCallback(() => {
+    const now = Date.now();
+    const list = getSharedProducts().filter((item) => !isExpired(item, now));
+    setPromoProducts(list);
   }, []);
 
-  const nextSlide = () => {
-    setCurrentSlide((prev) => (prev === slides.length - 1 ? 0 : prev + 1));
-  };
+  useEffect(() => {
+    syncProducts();
 
-  const prevSlide = () => {
+    const onStorage = (e) => {
+      if (
+        !e?.key ||
+        e.key === 'reown:seller-products:v1' ||
+        e.key === 'reown_seller_products' ||
+        e.key.startsWith('reown_user_profile:')
+      ) {
+        syncProducts();
+      }
+    };
+
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('reown:store-updated', syncProducts);
+    window.addEventListener(PRODUCTS_UPDATED_EVENT, syncProducts);
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('reown:store-updated', syncProducts);
+      window.removeEventListener(PRODUCTS_UPDATED_EVENT, syncProducts);
+    };
+  }, [syncProducts]);
+
+  const sortedPromoProducts = useMemo(() => {
+    return [...promoProducts].sort((a, b) => {
+      const rankDiff = getUrgencyRank(a) - getUrgencyRank(b);
+      if (rankDiff !== 0) return rankDiff;
+
+      const deadlineDiff = getEarliestDeadlineMs(a) - getEarliestDeadlineMs(b);
+      if (deadlineDiff !== 0) return deadlineDiff;
+
+      const aTime = new Date(a.updatedAt || a.createdAt || 0).getTime() || 0;
+      const bTime = new Date(b.updatedAt || b.createdAt || 0).getTime() || 0;
+      if (bTime !== aTime) return bTime - aTime;
+
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+  }, [promoProducts]);
+
+  const nextSlide = useCallback(() => {
+    setCurrentSlide((prev) => (prev === slides.length - 1 ? 0 : prev + 1));
+  }, []);
+
+  const prevSlide = useCallback(() => {
     setCurrentSlide((prev) => (prev === 0 ? slides.length - 1 : prev - 1));
-  };
+  }, []);
 
   useEffect(() => {
     if (isHoveredSlider) return;
     const timer = setInterval(() => { nextSlide(); }, 5000);
     return () => clearInterval(timer);
-  }, [currentSlide, isHoveredSlider]);
+  }, [currentSlide, isHoveredSlider, nextSlide]);
 
   const activeSlideData = slides[currentSlide] || {};
 
@@ -166,7 +238,7 @@ export default function BuyerDashboard() {
             </div>
           </Reveal>
 
-          {promoProducts.length === 0 ? (
+          {sortedPromoProducts.length === 0 ? (
             <div className="mt-10 rounded-[26px] border-2 border-dashed border-[#E4CFB2] bg-white px-5 py-16 text-center shadow-[0_10px_30px_rgba(120,70,30,0.08)]">
               <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full bg-[#FBE9E2] text-[#D85834]">
                 <Store size={28} />
@@ -180,10 +252,11 @@ export default function BuyerDashboard() {
             </div>
           ) : (
             <div className="mt-8 grid grid-cols-2 gap-x-2.5 gap-y-4 md:mt-10 md:grid-cols-3 md:gap-x-6 md:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
-              {promoProducts.map((item) => (
+              {sortedPromoProducts.map((item) => (
                 <ProductCard
                   key={item.id}
                   item={item}
+                  showStoreInfo={false}
                   isPromo={true}
                   activeStorePopover={activeStorePopover}
                   setActiveStorePopover={setActiveStorePopover}
@@ -201,27 +274,27 @@ export default function BuyerDashboard() {
       </div>
 
       {/* MODAL DETAIL PRODUK */}
-{selectedProduct &&
-  createPortal(
-    <ProductDetail
-      product={selectedProduct}
-      onClose={() => setSelectedProduct(null)}
-      onReport={() => setReportingProduct(selectedProduct)}
-      onAddToCart={(prodWithQty) => {
-        addToCart(prodWithQty, prodWithQty.quantity || 1);
-        alert(`Berhasil menambahkan ${prodWithQty.quantity || 1}x ${prodWithQty.name} ke keranjang!`);
-        setSelectedProduct(null);
-      }}
-    />,
-    document.body
-  )}
+      {selectedProduct &&
+        createPortal(
+          <ProductDetail
+            product={selectedProduct}
+            onClose={() => setSelectedProduct(null)}
+            onReport={() => setReportingProduct(selectedProduct)}
+            onAddToCart={(prodWithQty) => {
+              addToCart(prodWithQty, prodWithQty.quantity || 1);
+              alert(`Berhasil menambahkan ${prodWithQty.quantity || 1}x ${prodWithQty.name} ke keranjang!`);
+              setSelectedProduct(null);
+            }}
+          />,
+          document.body
+        )}
 
       {/* MODAL LAPORKAN PRODUK */}
-{reportingProduct &&
-  createPortal(
-    <ReportModal product={reportingProduct} onClose={() => setReportingProduct(null)} />,
-    document.body
-  )}
+      {reportingProduct &&
+        createPortal(
+          <ReportModal product={reportingProduct} onClose={() => setReportingProduct(null)} />,
+          document.body
+        )}
     </div>
   );
 }

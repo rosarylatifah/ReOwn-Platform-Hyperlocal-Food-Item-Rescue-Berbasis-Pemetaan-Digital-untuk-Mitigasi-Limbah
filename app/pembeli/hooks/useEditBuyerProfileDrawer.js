@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useProfile } from "@/app/context/profile";
+import { centerCrop, makeAspectCrop } from "react-image-crop";
+import { useBuyerProfile } from "@/app/context/buyerProfile";
+
+const DEFAULT_AVATAR =
+  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80";
 
 const INITIAL_CROP = {
   unit: "%",
@@ -14,8 +18,14 @@ const INITIAL_CROP = {
 function getCroppedDataUrl(image, completedCrop) {
   if (!image || !completedCrop?.width || !completedCrop?.height) return null;
 
-  const scaleX = image.naturalWidth / image.width;
-  const scaleY = image.naturalHeight / image.height;
+  const natW = image.naturalWidth || image.width;
+  const natH = image.naturalHeight || image.height;
+  const dispW = image.width || natW;
+  const dispH = image.height || natH;
+  if (!natW || !natH || !dispW || !dispH) return null;
+
+  const scaleX = natW / dispW;
+  const scaleY = natH / dispH;
 
   const outputSize = 320;
   const canvas = document.createElement("canvas");
@@ -43,10 +53,8 @@ function getCroppedDataUrl(image, completedCrop) {
   return canvas.toDataURL("image/jpeg", 0.9);
 }
 
-export function useEditProfileDrawer() {
-  const { profile, updateProfile, isDrawerOpen, closeDrawer } = useProfile();
-  const profileRef = useRef(profile);
-  profileRef.current = profile;
+export function useEditBuyerProfileDrawer() {
+  const { buyerProfile, updateBuyerProfile, isDrawerOpen, closeDrawer } = useBuyerProfile();
 
   const fileInputRef = useRef(null);
   const imgRef = useRef(null);
@@ -57,9 +65,10 @@ export function useEditProfileDrawer() {
     name: "",
     email: "",
     phone: "",
-    address: "",
-    avatar: "",
+    address: "Batam, Indonesia",
+    avatar: DEFAULT_AVATAR,
   });
+  const [errorMsg, setErrorMsg] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
   const [toastOpen, setToastOpen] = useState(false);
 
@@ -71,9 +80,7 @@ export function useEditProfileDrawer() {
     setSelectedImageForCrop(null);
     setCrop(INITIAL_CROP);
     setCompletedCrop(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }, []);
 
   useEffect(() => {
@@ -85,19 +92,17 @@ export function useEditProfileDrawer() {
 
   useEffect(() => {
     if (!isDrawerOpen) return;
-    const current = profileRef.current || {};
-    const buyer = current.buyer || {};
-
     setForm({
-      name: buyer.name ?? current.name ?? "",
-      email: buyer.email ?? current.email ?? "",
-      phone: buyer.phone ?? current.phone ?? "",
-      address: buyer.address ?? current.address ?? "Batam, Indonesia",
-      avatar: buyer.avatar ?? current.avatar ?? "",
+      name: buyerProfile.name,
+      email: buyerProfile.email,
+      phone: buyerProfile.phone,
+      address: buyerProfile.address,
+      avatar: buyerProfile.avatar || DEFAULT_AVATAR,
     });
+    setErrorMsg("");
     setSavedNotice(false);
     resetCropState();
-  }, [isDrawerOpen, resetCropState]);
+  }, [isDrawerOpen, buyerProfile, resetCropState]);
 
   useEffect(() => {
     if (!isDrawerOpen) return;
@@ -106,11 +111,8 @@ export function useEditProfileDrawer() {
 
     const onKeyDown = (e) => {
       if (e.key !== "Escape") return;
-      if (selectedImageForCrop) {
-        resetCropState();
-      } else {
-        closeDrawer();
-      }
+      if (selectedImageForCrop) resetCropState();
+      else closeDrawer();
     };
     window.addEventListener("keydown", onKeyDown);
 
@@ -123,6 +125,13 @@ export function useEditProfileDrawer() {
   const handleImageChange = useCallback((e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setErrorMsg("Pilih file gambar (JPG, PNG, atau WEBP).");
+      e.target.value = "";
+      return;
+    }
+
+    setErrorMsg("");
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -138,41 +147,32 @@ export function useEditProfileDrawer() {
   const onImageLoad = useCallback((e) => {
     const { width, height } = e.currentTarget;
     if (!width || !height) return;
-    setCompletedCrop({
-      unit: "px",
-      x: width * 0.1,
-      y: height * 0.1,
-      width: Math.min(width, height) * 0.8,
-      height: Math.min(width, height) * 0.8,
-    });
+    const initialCrop = centerCrop(
+      makeAspectCrop({ unit: "%", width: 80 }, 1, width, height),
+      width,
+      height
+    );
+    setCrop(initialCrop);
+    setCompletedCrop(initialCrop);
   }, []);
 
   const handleSaveCroppedImage = useCallback(() => {
-    const croppedUrl = getCroppedDataUrl(imgRef.current, completedCrop);
+    const croppedUrl = getCroppedDataUrl(imgRef.current, completedCrop || crop);
     if (!croppedUrl) return;
     setForm((prev) => ({ ...prev, avatar: croppedUrl }));
     resetCropState();
-  }, [completedCrop, resetCropState]);
+  }, [completedCrop, crop, resetCropState]);
 
   const handleSubmit = useCallback(
     (e) => {
       e.preventDefault();
-      const trimmedName = form.name.trim();
-      const trimmedPhone = form.phone.trim();
-      const trimmedAddress = form.address.trim() || "Batam, Indonesia";
+      setErrorMsg("");
 
-      updateProfile({
-        name: trimmedName,
-        phone: trimmedPhone,
-        address: trimmedAddress,
-        avatar: form.avatar,
-        buyer: {
-          ...(profileRef.current?.buyer || {}),
-          name: trimmedName,
-          phone: trimmedPhone,
-          address: trimmedAddress,
-          avatar: form.avatar,
-        },
+      updateBuyerProfile({
+        name: form.name.trim() || buyerProfile.name,
+        phone: form.phone.trim(),
+        address: form.address.trim() || "Batam, Indonesia",
+        avatar: form.avatar || DEFAULT_AVATAR,
       });
 
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -186,11 +186,9 @@ export function useEditProfileDrawer() {
         closeDrawer();
       }, 550);
 
-      toastTimerRef.current = setTimeout(() => {
-        setToastOpen(false);
-      }, 2600);
+      toastTimerRef.current = setTimeout(() => setToastOpen(false), 2600);
     },
-    [form, updateProfile, closeDrawer]
+    [buyerProfile.name, closeDrawer, form, updateBuyerProfile]
   );
 
   return {
@@ -200,6 +198,7 @@ export function useEditProfileDrawer() {
     imgRef,
     form,
     setForm,
+    errorMsg,
     savedNotice,
     toastOpen,
     selectedImageForCrop,

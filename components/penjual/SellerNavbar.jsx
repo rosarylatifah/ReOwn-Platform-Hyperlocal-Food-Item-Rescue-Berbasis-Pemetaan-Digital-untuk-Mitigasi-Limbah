@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
@@ -52,10 +52,34 @@ export default function SellerNavbar() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [externalChatId, setExternalChatId] = useState(null);
   const pathname = usePathname();
 
   const { notifications } = useNotification();
-  const { chats } = useChat();
+  const { chats, isPopoverOpen, pendingChatId, clearPending, closePopover } = useChat();
+
+  useEffect(() => {
+    if (isPopoverOpen) {
+      setChatOpen(true);
+      if (pendingChatId) setExternalChatId(pendingChatId);
+    }
+  }, [isPopoverOpen, pendingChatId]);
+
+  useEffect(() => {
+    const onOpenChat = (e) => {
+      if (e?.detail?.chatId) setExternalChatId(e.detail.chatId);
+      setChatOpen(true);
+    };
+    window.addEventListener("reown:open-chat-popover", onOpenChat);
+    return () => window.removeEventListener("reown:open-chat-popover", onOpenChat);
+  }, []);
+
+  const handleCloseChat = () => {
+    setChatOpen(false);
+    setExternalChatId(null);
+    clearPending?.();
+    closePopover?.();
+  };
 
   const sellerUnreadCount = notifications.filter((item) => item.role === "penjual" && item.unread).length;
   const sellerUnreadChatCount = chats.filter((c) => c.unread).length;
@@ -209,7 +233,12 @@ export default function SellerNavbar() {
 
       <ProfilePopover isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
       <SellerNotificationPopover isOpen={notifOpen} onClose={() => setNotifOpen(false)} />
-      <ChatPopover isOpen={chatOpen} onClose={() => setChatOpen(false)} />
+      <ChatPopover
+        isOpen={chatOpen}
+        onClose={handleCloseChat}
+        externalActiveChatId={externalChatId}
+        onClearActiveChat={() => setExternalChatId(null)}
+      />
     </>
   );
 }

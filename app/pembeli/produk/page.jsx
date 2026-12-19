@@ -14,8 +14,6 @@ import { useCart } from '@/app/pembeli/context/cart';
 import { fraunces } from '@/lib/fonts';
 import dynamic from 'next/dynamic';
 
-
-
 const chipBase =
   "shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-5 py-2.5 text-[13px] font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]";
 const chipSelected = "border-[#D85834] bg-[#D85834] text-white hover:bg-[#C24A28]";
@@ -38,7 +36,6 @@ const BuyerMap = dynamic(() => import('@/components/pembeli/BuyerMap'), {
   ),
 });
 
-// Dropdown urgensi KHUSUS MOBILE (desktop tetap memakai <select> asli)
 function UrgencyDropdown({ value, onChange }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -108,7 +105,6 @@ function UrgencyDropdown({ value, onChange }) {
   );
 }
 
-// Rumus Haversine untuk jarak (km)
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
   const R = 6371;
   const dLat = (lat2 - lat1) * (Math.PI / 180);
@@ -123,7 +119,6 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
 
 export default function BuyerProducts() {
   const { addToCart } = useCart();
-
   const { location: userLoc } = useUserLocation();
 
   const {
@@ -145,7 +140,6 @@ export default function BuyerProducts() {
 
   const [isSearchFocused, setIsSearchFocused] = useState(false);
 
-  // Placeholder pendek hanya di mobile
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 767px)');
@@ -155,8 +149,6 @@ export default function BuyerProducts() {
     return () => mq.removeEventListener('change', update);
   }, []);
 
-  // Jarak dihitung dari titik PERKIRAAN toko (sama dengan lingkaran di peta),
-  // bukan dari koordinat asli, supaya lokasi persis toko tidak bisa ditebak.
   const displayedProducts = React.useMemo(() => {
     const withDistance = filteredProducts.map((p) => {
       const a = approxLocation({ ...p, lat: p.lat ?? 1.1186, lng: p.lng ?? 104.0487 });
@@ -164,15 +156,14 @@ export default function BuyerProducts() {
       return { ...p, distanceKm: d, distance: `${d.toFixed(1)} km` };
     });
     const rank = (p) => (p.urgency === 'Mendesak' ? 0 : 1);
-withDistance.sort(
-  (a, b) => rank(a) - rank(b) || (selectedCategory === 'Terdekat' ? a.distanceKm - b.distanceKm : 0)
-);
+    withDistance.sort(
+      (a, b) => rank(a) - rank(b) || (selectedCategory === 'Terdekat' ? a.distanceKm - b.distanceKm : 0)
+    );
     return withDistance;
   }, [filteredProducts, selectedCategory, userLoc.lat, userLoc.lng]);
 
   return (
     <div className="relative min-h-screen overflow-x-clip pb-16 pt-[100px]">
-      {/* Background dekoratif */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(#E4CFB2_1.3px,transparent_1.3px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)]" />
         <div className="float-slow absolute -left-40 top-24 h-96 w-96 rounded-full bg-[#FFD3AE]/50 blur-3xl" />
@@ -182,12 +173,10 @@ withDistance.sort(
         />
       </div>
 
-      {/* PETA */}
       <div className="relative">
         <BuyerMap products={products} onSelectProduct={(p) => setSelectedProduct(displayedProducts.find((x) => x.id === p.id) || p)} />
       </div>
 
-      {/* SEARCH, KATEGORI & URGENSI */}
       <section className="relative z-20 mx-auto mb-6 mt-6 flex max-w-[1280px] flex-col items-stretch gap-3 px-4 md:mb-8 md:mt-8 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-4 md:px-6">
         <div className="group relative w-full md:w-auto md:min-w-[280px] md:flex-1">
           <Search
@@ -267,12 +256,10 @@ withDistance.sort(
             })}
           </div>
 
-          {/* MOBILE: dropdown buatan sendiri */}
           <div className="md:hidden">
             <UrgencyDropdown value={selectedUrgency} onChange={setSelectedUrgency} />
           </div>
 
-          {/* DESKTOP: select asli (tidak diubah) */}
           <select
             value={selectedUrgency}
             onChange={(e) => setSelectedUrgency(e.target.value)}
@@ -287,7 +274,6 @@ withDistance.sort(
         </div>
       </section>
 
-      {/* GRID PRODUK */}
       <section className="relative mx-auto max-w-[1280px] px-4 md:px-6">
         <h3 className={`${fraunces.className} mb-6 text-xl font-extrabold leading-tight text-stone-900 md:text-2xl`}>
           {selectedCategory === 'Terdekat' ? 'Hasil Berdasarkan Jarak Terdekat dari Lokasi Kamu' : 'Hasil Pencarian di Sekitar Anda'}
@@ -295,7 +281,8 @@ withDistance.sort(
 
         <ProductGrid
           products={displayedProducts}
-          activeStorePopover={activeStorePopover}
+          hideStore
+          activeStorePopover={null}
           setActiveStorePopover={setActiveStorePopover}
           onAddToCart={(item) => {
             addToCart(item, 1);
@@ -305,7 +292,6 @@ withDistance.sort(
         />
       </section>
 
-      {/* Popup dirender ke body supaya tidak tenggelam di bawah footer */}
       {selectedProduct &&
         createPortal(
           <ProductDetail

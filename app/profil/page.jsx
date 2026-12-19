@@ -2,16 +2,24 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useProfile } from "@/app/context/profile";
+import { useAuth } from "@/lib/auth";
+import { useSellerProfile } from "@/app/penjual/context/sellerProfile";
+import { readTabRoleMode } from "@/lib/profileStorage";
 
 export default function ProfileRedirect() {
   const router = useRouter();
-  const { profile } = useProfile();
+  const { user, hydrated } = useAuth();
+  const { hasSellerIdentity } = useSellerProfile();
 
   useEffect(() => {
-    router.replace(profile.isSellerActive ? "/penjual/beranda" : "/pembeli/beranda");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!hydrated) return;
+
+    const tabMode = user?.email ? readTabRoleMode(user.email) : null;
+    const isSeller =
+      tabMode === "seller" ? true : tabMode === "buyer" ? false : Boolean(hasSellerIdentity);
+
+    router.replace(isSeller ? "/penjual/beranda" : "/pembeli/beranda");
+  }, [hydrated, user?.email, hasSellerIdentity, router]);
 
   return null;
 }

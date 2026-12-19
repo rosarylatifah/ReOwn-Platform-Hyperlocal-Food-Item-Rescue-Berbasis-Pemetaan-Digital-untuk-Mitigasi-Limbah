@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useOrders } from '@/lib/ordersStore';
-import { useProfile } from '@/app/context/profile';
+import { useBuyerProfile } from '@/app/pembeli/context/buyerProfile';
 import { useNotification } from '@/app/context/notification';
 import { areaOf } from '@/lib/locationPrivacy';
 
@@ -11,7 +11,7 @@ const CartContext = createContext();
 export function CartProvider({ children }) {
   const [cart, setCart] = useState([]);
   const { orders, setOrders, addOrder, cancelOrder: cancelOrderInStore, productStocks, setProductStocks } = useOrders();
-  const { profile } = useProfile();
+  const { buyerProfile } = useBuyerProfile();
   const { addNotification } = useNotification();
 
   const notifySeller = (order) => {
@@ -104,8 +104,8 @@ export function CartProvider({ children }) {
     deliveryOption: item.deliveryOption,
     pickupLocation: item.location || item.address || '',
     storeName: item.store || item.merchant || 'Toko Rescue Batam',
-    buyerName: profile?.name || 'Pembeli',
-    buyerEmail: profile?.email || '',
+    buyerName: buyerProfile?.name || 'Pembeli',
+    buyerEmail: buyerProfile?.email || '',
     storeId: item.storeId ?? null,
     status: 'Menunggu Konfirmasi',
     statusType: 'warning',

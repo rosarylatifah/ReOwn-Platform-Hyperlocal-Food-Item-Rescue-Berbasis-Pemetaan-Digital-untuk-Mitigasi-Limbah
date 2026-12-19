@@ -3,17 +3,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { products as staticProducts } from "@/lib/pembeli/productsData";
 import { WATCHED_FIELDS, logProductEvent } from "@/lib/admin/persist";
+import { isExpired } from "@/lib/pembeli/productExpiry";
+import {
+  SELLER_PRODUCTS_KEY,
+  PRODUCTS_UPDATED_EVENT,
+  getSellerProducts,
+  saveSellerProducts,
+  normalizeProductItem,
+  compressImage,
+} from "@/lib/productHelper";
 
-const KEY = "reown_seller_products";
-
-const read = () => {
-  try {
-    const v = localStorage.getItem(KEY);
-    return v ? JSON.parse(v) : [];
-  } catch {
-    return [];
-  }
-};
+export { compressImage };
 
 const ProductsContext = createContext(null);
 
@@ -23,30 +23,46 @@ export function ProductsProvider({ children }) {
   const latest = useRef([]);
   latest.current = sellerProducts;
 
+  const syncFromStorage = useCallback(() => {
+    const now = Date.now();
+    const list = getSellerProducts()
+      .map((p) => normalizeProductItem(p, now))
+      .filter((p) => !isExpired(p, now));
+    setSellerProducts(list);
+  }, []);
+
   useEffect(() => {
-    setSellerProducts(read());
+    syncFromStorage();
     setReady(true);
-  }, []);
+  }, [syncFromStorage]);
 
   useEffect(() => {
-    if (!ready) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(sellerProducts));
-    } catch {
-      alert("Penyimpanan penuh. Gunakan gambar yang lebih kecil.");
-    }
-  }, [sellerProducts, ready]);
-
-  // Sinkron antar tab
-  useEffect(() => {
-    const onStorage = (e) => e.key === KEY && setSellerProducts(read());
+    const onStorage = (e) => {
+      if (!e?.key || e.key === SELLER_PRODUCTS_KEY || e.key === "reown_seller_products") {
+        syncFromStorage();
+      }
+    };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+    window.addEventListener(PRODUCTS_UPDATED_EVENT, syncFromStorage);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(PRODUCTS_UPDATED_EVENT, syncFromStorage);
+    };
+  }, [syncFromStorage]);
 
   const addProduct = useCallback((p) => {
     const id = `S-${Date.now()}`;
-    setSellerProducts((prev) => [{ ...p, id, isSeller: true }, ...prev]);
+    const item = normalizeProductItem({
+      ...p,
+      id,
+      isSeller: true,
+      createdAt: p.createdAt || Date.now(),
+    });
+    setSellerProducts((prev) => {
+      const next = [item, ...prev];
+      saveSellerProducts(next);
+      return next;
+    });
     logProductEvent({ kind: "baru", productId: id, name: p.name });
   }, []);
 
@@ -65,17 +81,29 @@ export function ProductsProvider({ children }) {
         });
       }
     }
-    setSellerProducts((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    setSellerProducts((prev) => {
+      const next = prev.map((p) => (p.id === id ? normalizeProductItem({ ...p, ...patch }) : p));
+      saveSellerProducts(next);
+      return next;
+    });
   }, []);
 
   const removeProduct = useCallback((id) => {
     const before = latest.current.find((p) => p.id === id);
     if (before) logProductEvent({ kind: "hapus", productId: id, name: before.name });
-    setSellerProducts((prev) => prev.filter((p) => p.id !== id));
+    setSellerProducts((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      saveSellerProducts(next);
+      return next;
+    });
   }, []);
 
-  // Produk untuk pembeli: buatan penjual (paling atas) + data statis
-  const allProducts = useMemo(() => [...sellerProducts, ...staticProducts], [sellerProducts]);
+  const allProducts = useMemo(() => {
+    const now = Date.now();
+    return [...sellerProducts, ...staticProducts]
+      .map((p) => normalizeProductItem(p, now))
+      .filter((p) => !isExpired(p, now));
+  }, [sellerProducts]);
 
   return (
     <ProductsContext.Provider
@@ -90,26 +118,4 @@ export function useProductsStore() {
   const ctx = useContext(ProductsContext);
   if (!ctx) throw new Error("useProductsStore harus dipakai di dalam <ProductsProvider>");
   return ctx;
-}
-
-// Perkecil gambar sebelum disimpan di localStorage (lebar maks 800px, JPEG)
-export function compressImage(file, maxWidth = 800, quality = 0.75) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = reject;
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = reject;
-      img.onload = () => {
-        const scale = Math.min(1, maxWidth / img.width);
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
 }

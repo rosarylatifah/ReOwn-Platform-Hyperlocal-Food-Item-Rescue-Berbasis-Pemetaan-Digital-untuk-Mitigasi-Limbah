@@ -68,7 +68,6 @@ export function ChatProvider({ children, role: explicitRole }) {
 
   const currentEmail = norm(user?.email);
   const currentName = String(user?.nama || "").trim();
-  const currentStoreName = norm(user?.storeName);
 
   const [data, setData] = useState(EMPTY_CHAT_DATA);
   const [pendingChatId, setPendingChatId] = useState(null);
@@ -78,34 +77,18 @@ export function ChatProvider({ children, role: explicitRole }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    if (!currentEmail) {
-      setData(EMPTY_CHAT_DATA);
-      setBlocks([]);
-      setReports([]);
-      setPendingChatId(null);
-      setIsPopoverOpen(false);
-      return;
-    }
 
     setData(readChatStorage());
-    setBlocks(readJsonArray(BLOCKS_STORAGE_KEY).filter((b) => norm(b.ownerEmail) === currentEmail));
-    setReports(readJsonArray(REPORTS_STORAGE_KEY).filter((r) => norm(r.ownerEmail) === currentEmail));
+    setBlocks(readJsonArray(BLOCKS_STORAGE_KEY));
+    setReports(readJsonArray(REPORTS_STORAGE_KEY));
 
     const onStorage = (e) => {
       if (e.key === CHAT_STORAGE_KEY) setData(readChatStorage());
-      if (e.key === BLOCKS_STORAGE_KEY) {
-        setBlocks(readJsonArray(BLOCKS_STORAGE_KEY).filter((b) => norm(b.ownerEmail) === currentEmail));
-      }
-      if (e.key === REPORTS_STORAGE_KEY) {
-        setReports(readJsonArray(REPORTS_STORAGE_KEY).filter((r) => norm(r.ownerEmail) === currentEmail));
-      }
+      if (e.key === BLOCKS_STORAGE_KEY) setBlocks(readJsonArray(BLOCKS_STORAGE_KEY));
+      if (e.key === REPORTS_STORAGE_KEY) setReports(readJsonArray(REPORTS_STORAGE_KEY));
     };
-    const onBlocksEvent = () => {
-      setBlocks(readJsonArray(BLOCKS_STORAGE_KEY).filter((b) => norm(b.ownerEmail) === currentEmail));
-    };
-    const onReportsEvent = () => {
-      setReports(readJsonArray(REPORTS_STORAGE_KEY).filter((r) => norm(r.ownerEmail) === currentEmail));
-    };
+    const onBlocksEvent = () => setBlocks(readJsonArray(BLOCKS_STORAGE_KEY));
+    const onReportsEvent = () => setReports(readJsonArray(REPORTS_STORAGE_KEY));
     const onOpenPopoverEvent = (e) => {
       if (e?.detail?.chatId) setPendingChatId(e.detail.chatId);
       setIsPopoverOpen(true);
@@ -121,7 +104,7 @@ export function ChatProvider({ children, role: explicitRole }) {
       window.removeEventListener(REPORTS_EVENT, onReportsEvent);
       window.removeEventListener(OPEN_POPOVER_EVENT, onOpenPopoverEvent);
     };
-  }, [hydrated, currentEmail]);
+  }, [hydrated]);
 
   const update = useCallback((fn) => {
     const next = fn(readChatStorage());
@@ -129,30 +112,15 @@ export function ChatProvider({ children, role: explicitRole }) {
     setData(next);
   }, []);
 
-  const belongsToCurrentUser = useCallback(
-    (chat) => {
-      if (!currentEmail || !chat) return false;
-      if (role === "buyer") {
-        if (chat.buyerEmail) return norm(chat.buyerEmail) === currentEmail;
-        return currentName && norm(chat.buyerName) === norm(currentName);
-      }
-      const storeIdMatch = norm(chat.storeId) === currentEmail;
-      const storeNameMatch = currentStoreName && norm(chat.storeName) === currentStoreName;
-      return storeIdMatch || storeNameMatch;
-    },
-    [currentEmail, currentName, currentStoreName, role]
-  );
-
   const getBlockStatus = useCallback(
     (chatId, targetName = "") => {
-      if (!currentEmail || (!chatId && !targetName)) {
+      if (!chatId && !targetName) {
         return { blockedByMe: false, blockedByOther: false, isBlocked: false };
       }
       const cleanName = norm(targetName);
       const matchEntry = (item) =>
-        norm(item.ownerEmail) === currentEmail &&
-        ((chatId && String(item.chatId) === String(chatId)) ||
-          (cleanName && norm(item.targetName) === cleanName));
+        (chatId && String(item.chatId) === String(chatId)) ||
+        (cleanName && norm(item.targetName) === cleanName);
 
       const blockedByMe = blocks.some((item) => item.blockedBy === role && matchEntry(item));
       const blockedByOther = blocks.some((item) => item.blockedBy !== role && matchEntry(item));
@@ -162,28 +130,27 @@ export function ChatProvider({ children, role: explicitRole }) {
         isBlocked: blockedByMe || blockedByOther,
       };
     },
-    [blocks, role, currentEmail]
+    [blocks, role]
   );
 
   const blockUser = useCallback(
     ({ chatId, targetName = "" }) => {
-      if (!currentEmail || (!chatId && !targetName)) return false;
+      if (!chatId && !targetName) return false;
       const all = readJsonArray(BLOCKS_STORAGE_KEY);
       const cleanName = String(targetName || "").trim();
       const exists = all.some(
         (item) =>
-          norm(item.ownerEmail) === currentEmail &&
           item.blockedBy === role &&
           ((chatId && String(item.chatId) === String(chatId)) ||
             (cleanName && norm(item.targetName) === norm(cleanName)))
       );
       if (exists) {
-        setBlocks(all.filter((b) => norm(b.ownerEmail) === currentEmail));
+        setBlocks(all);
         return true;
       }
       const entry = {
         id: `blk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        ownerEmail: currentEmail,
+        ownerEmail: currentEmail || null,
         chatId: chatId || null,
         targetName: cleanName || "Pengguna",
         blockedBy: role,
@@ -191,7 +158,7 @@ export function ChatProvider({ children, role: explicitRole }) {
       };
       const next = [entry, ...all];
       writeJsonArray(BLOCKS_STORAGE_KEY, next, BLOCKS_EVENT, entry);
-      setBlocks(next.filter((b) => norm(b.ownerEmail) === currentEmail));
+      setBlocks(next);
       return true;
     },
     [role, currentEmail]
@@ -199,31 +166,29 @@ export function ChatProvider({ children, role: explicitRole }) {
 
   const unblockUser = useCallback(
     ({ chatId, targetName = "" }) => {
-      if (!currentEmail) return false;
       const all = readJsonArray(BLOCKS_STORAGE_KEY);
       const cleanName = norm(targetName);
       const next = all.filter((item) => {
-        if (norm(item.ownerEmail) !== currentEmail || item.blockedBy !== role) return true;
+        if (item.blockedBy !== role) return true;
         const sameChat = chatId && String(item.chatId) === String(chatId);
         const sameName = cleanName && norm(item.targetName) === cleanName;
         return !(sameChat || sameName);
       });
       writeJsonArray(BLOCKS_STORAGE_KEY, next, BLOCKS_EVENT, { chatId, targetName, unblockedBy: role });
-      setBlocks(next.filter((b) => norm(b.ownerEmail) === currentEmail));
+      setBlocks(next);
       return true;
     },
-    [role, currentEmail]
+    [role]
   );
 
   const reportChat = useCallback(
     (payload) => {
-      if (!currentEmail) return null;
       const all = readJsonArray(REPORTS_STORAGE_KEY);
       const entry = {
         id: `rpt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        ownerEmail: currentEmail,
-        reporterEmail: currentEmail,
-        reporterName: currentName || currentEmail,
+        ownerEmail: currentEmail || null,
+        reporterEmail: currentEmail || null,
+        reporterName: currentName || currentEmail || (role === "seller" ? "Penjual" : "Pembeli"),
         createdAt: new Date().toISOString(),
         reporterRole: role,
         status: "baru",
@@ -231,7 +196,7 @@ export function ChatProvider({ children, role: explicitRole }) {
       };
       const next = [entry, ...all];
       writeJsonArray(REPORTS_STORAGE_KEY, next, REPORTS_EVENT, entry);
-      setReports(next.filter((r) => norm(r.ownerEmail) === currentEmail));
+      setReports(next);
       return entry;
     },
     [role, currentEmail, currentName]
@@ -321,7 +286,6 @@ export function ChatProvider({ children, role: explicitRole }) {
 
   const sendMessage = useCallback(
     (chatId, textOrPayload, extraPayload = {}) => {
-      if (!currentEmail) return null;
       const chatObj = readChatStorage().chats.find((c) => c.id === chatId);
       const counterpartName = chatObj
         ? role === "buyer"
@@ -350,7 +314,7 @@ export function ChatProvider({ children, role: explicitRole }) {
       const msg = {
         id: raw.id || `${ts}_${Math.random().toString(36).slice(2, 7)}`,
         sender: role,
-        senderEmail: currentEmail,
+        senderEmail: currentEmail || null,
         text: cleanText,
         image: raw.image || null,
         imageName: raw.imageName || null,
@@ -517,22 +481,17 @@ export function ChatProvider({ children, role: explicitRole }) {
     [role, update]
   );
 
-  const scopedChats = useMemo(
-    () => (currentEmail ? data.chats.filter(belongsToCurrentUser) : []),
-    [data.chats, currentEmail, belongsToCurrentUser]
-  );
-
   const visibleMessagesByChat = useMemo(() => {
     const out = {};
-    scopedChats.forEach((c) => {
+    data.chats.forEach((c) => {
       out[c.id] = (data.messages?.[c.id] || []).filter((m) => isVisibleToRole(m, role));
     });
     return out;
-  }, [data.messages, scopedChats, role]);
+  }, [data.chats, data.messages, role]);
 
   const chats = useMemo(
     () =>
-      [...scopedChats]
+      [...data.chats]
         .sort((a, b) => b.lastTs - a.lastTs)
         .map((c) => {
           const title = role === "buyer" ? c.storeName : c.buyerName;
@@ -559,7 +518,7 @@ export function ChatProvider({ children, role: explicitRole }) {
             isBlocked: blockInfo.isBlocked,
           };
         }),
-    [scopedChats, role, visibleMessagesByChat, getBlockStatus]
+    [data.chats, role, visibleMessagesByChat, getBlockStatus]
   );
 
   const unreadChatCount = chats.filter((c) => c.unread).length;

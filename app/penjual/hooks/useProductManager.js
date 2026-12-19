@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from 'react';
-import { useProfile } from '@/app/context/profile';
+import { useSellerProfile } from '@/app/penjual/context/sellerProfile';
 import { getSellerProducts, saveSellerProducts } from '@/lib/productHelper';
 import { useAuth } from '@/lib/auth';
 import { coordsForArea, DEFAULT_COORD } from '@/lib/areaCoords';
@@ -45,7 +45,7 @@ function notifyProductsUpdated() {
 }
 
 export function useProductManager() {
-  const { profile } = useProfile();
+  const { sellerProfile: profile } = useSellerProfile();
   const { user } = useAuth();
 
   const [myProducts, setMyProducts] = useState([]);

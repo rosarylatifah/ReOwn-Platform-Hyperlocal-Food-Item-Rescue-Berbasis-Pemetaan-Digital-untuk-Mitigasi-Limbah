@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat } from '@/app/context/chat';
-import { useProfile } from '@/app/context/profile';
+import { useBuyerProfile } from '@/app/pembeli/context/buyerProfile';
 import { areaOf } from '@/lib/locationPrivacy';
 
 // Field kosong -> "-"
@@ -34,7 +34,7 @@ const formatDateTime = (value) => {
 
 export function useOrderDetail(order, onClose, onCancelOrder) {
   const { requestOpenChat } = useChat();
-  const { profile } = useProfile();
+  const { buyerProfile } = useBuyerProfile();
 
   if (!order) return null;
 
@@ -55,8 +55,8 @@ export function useOrderDetail(order, onClose, onCancelOrder) {
     requestOpenChat({
       storeId: order.storeId ?? order.sellerId ?? rawSellerName,
       storeName: rawSellerName,
-      buyerName: profile?.name || rawBuyerName || undefined,
-      buyerEmail: profile?.email || order.buyerEmail || undefined,
+      buyerName: buyerProfile?.name || rawBuyerName || undefined,
+      buyerEmail: buyerProfile?.email || order.buyerEmail || undefined,
     });
     onClose();
   };

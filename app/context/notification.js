@@ -105,6 +105,7 @@ export function NotificationProvider({ children }) {
       message,
       type = "info",
       link = "/pembeli/pesanan",
+      orderId = null,
     }) => {
       const now = new Date();
       const createdAt = now.getTime();
@@ -146,6 +147,12 @@ export function NotificationProvider({ children }) {
         color = "#D97706";
       }
 
+      let finalLink = link;
+      if (orderId && finalLink && !finalLink.includes("orderId=")) {
+        const sep = finalLink.includes("?") ? "&" : "?";
+        finalLink = `${finalLink}${sep}orderId=${encodeURIComponent(orderId)}`;
+      }
+
       const newNotif = {
         id: `${createdAt}_${Math.random().toString(36).slice(2, 8)}`,
         role,
@@ -154,7 +161,8 @@ export function NotificationProvider({ children }) {
         time: timeNow,
         createdAt,
         unread: true,
-        link,
+        link: finalLink,
+        orderId,
         iconName,
         icon,
         bgColor,

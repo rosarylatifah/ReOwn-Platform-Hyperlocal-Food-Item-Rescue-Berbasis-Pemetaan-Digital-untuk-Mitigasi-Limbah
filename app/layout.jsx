@@ -2,7 +2,8 @@ import { DM_Sans } from "next/font/google";
 import { ProductsProvider } from "@/lib/productsStore";
 import { AuthProvider } from "@/lib/auth";
 import { CartProvider } from "@/lib/cart";
-import { ProfileProvider } from "@/app/context/profile";
+import { BuyerProfileProvider } from "@/app/pembeli/context/buyerProfile";
+import { SellerProfileProvider } from "@/app/penjual/context/sellerProfile";
 import { OrdersProvider } from "@/lib/ordersStore";
 import CartDrawer from "@/components/cart/CartDrawer";
 import "./globals.css";
@@ -24,14 +25,16 @@ export default function RootLayout({ children }) {
       >
         <OrdersProvider>
           <ProductsProvider>
-          <AuthProvider>
-            <CartProvider>
-              <ProfileProvider>
-                {children}
-                <CartDrawer />
-              </ProfileProvider>
-            </CartProvider>
-          </AuthProvider>
+            <AuthProvider>
+              <CartProvider>
+                <BuyerProfileProvider>
+                  <SellerProfileProvider>
+                    {children}
+                    <CartDrawer />
+                  </SellerProfileProvider>
+                </BuyerProfileProvider>
+              </CartProvider>
+            </AuthProvider>
           </ProductsProvider>
         </OrdersProvider>
       </body>

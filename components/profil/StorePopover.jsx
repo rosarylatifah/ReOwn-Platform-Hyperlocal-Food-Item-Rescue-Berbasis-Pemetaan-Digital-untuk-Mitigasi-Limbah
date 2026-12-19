@@ -3,13 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MapPin, ChevronRight, Package } from 'lucide-react';
-import { useProfile } from '@/app/context/profile';
+import { useSellerProfile } from '@/app/penjual/context/sellerProfile';
 import { areaOf } from '@/lib/locationPrivacy';
 
 export default function StorePopover({ store, onClose, positionStyle }) {
   const router = useRouter();
   const popoverRef = useRef(null);
-  const { profile } = useProfile();
+  const { sellerProfile: profile } = useSellerProfile();
 
   const [isHovered, setIsHovered] = useState(false);
   const [isPressed, setIsPressed] = useState(false);

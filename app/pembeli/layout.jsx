@@ -12,7 +12,7 @@ import { LocationProvider } from "@/lib/locationStore";
 import BuyerNavbar from "@/components/pembeli/BuyerNavbar";
 import BuyerCartDrawer from "@/components/pembeli/BuyerCartDrawer";
 import LocationPrompt from "@/components/pembeli/LocationPrompt";
-import ProfileDrawer from "@/components/profil/ProfileDrawer";
+import ProfileDrawer from "@/components/profil/BuyerProfileDrawer";
 import Footer from "@/components/common/Footer";
 import { FOOTER_LINKS } from "@/lib/navigation";
 

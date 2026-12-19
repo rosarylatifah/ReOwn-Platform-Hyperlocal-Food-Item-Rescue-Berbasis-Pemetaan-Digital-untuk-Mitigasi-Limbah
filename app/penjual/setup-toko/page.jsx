@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Store, MapPin, Check, ArrowLeft, Search, Phone } from "lucide-react";
+import { Store, MapPin, Check, ArrowLeft, Search, Phone, Mail, Lock } from "lucide-react";
 import { fraunces } from "@/lib/fonts";
-import { useProfile } from "@/app/context/profile";
+import { useSellerProfile } from "@/app/penjual/context/sellerProfile";
+import { useBuyerProfile } from "@/app/pembeli/context/buyerProfile";
 import { useAuth } from "@/lib/auth";
 import { useUserLocation } from "@/lib/locationStore";
 import {
@@ -15,8 +16,7 @@ import {
   clampToStoreRadius,
   distanceBetweenMeters,
 } from "@/lib/locationPrivacy";
-import { geocodeAddressToCoord } from "@/lib/penjual/geocodeAddress";
-import { getSellerProducts, saveSellerProducts } from "@/lib/productHelper";
+import { geocodeAddressToCoord, reverseGeocodeCoord } from "@/lib/penjual/geocodeAddress";
 
 const StoreRadiusMap = dynamic(() => import("@/components/penjual/StoreRadiusMap"), {
   ssr: false,
@@ -29,19 +29,19 @@ const StoreRadiusMap = dynamic(() => import("@/components/penjual/StoreRadiusMap
 
 export default function SetupTokoPage() {
   const router = useRouter();
-  const { profile, updateProfile, toggleSellerMode } = useProfile();
+  const { sellerProfile, updateSellerProfile } = useSellerProfile();
+  const { buyerProfile } = useBuyerProfile();
   const { user, switchRole } = useAuth();
   const { location: buyerLocation } = useUserLocation();
 
-  const sellerStore = profile.sellerStore || {};
-  const buyer = profile.buyer || {};
-  const sellerEmail = buyer.email || profile.email || user?.email || "";
-  const fallbackName = buyer.name || profile.name || user?.nama || "Toko Baru";
+  const sellerEmail = sellerProfile.email || buyerProfile.email || user?.email || "";
+  const fallbackName = buyerProfile.name || user?.nama || "Toko Baru";
 
   const [storeName, setStoreName] = useState("");
   const [storeBio, setStoreBio] = useState("");
   const [storeAddress, setStoreAddress] = useState("");
   const [storePhone, setStorePhone] = useState("");
+
   const [anchor, setAnchor] = useState(DEFAULT_STORE_ANCHOR);
   const [pin, setPin] = useState(() => {
     const init = getInitialStorePin(DEFAULT_STORE_ANCHOR, "init-store", STORE_RADIUS_LIMIT_M);
@@ -54,107 +54,39 @@ export default function SetupTokoPage() {
   });
   const [locating, setLocating] = useState(false);
   const [searchingAddress, setSearchingAddress] = useState(false);
+  const [resolvingAddress, setResolvingAddress] = useState(false);
   const [clampNotice, setClampNotice] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [roleBanner, setRoleBanner] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const initialName =
-      sellerStore.storeName ||
-      profile.storeName ||
-      user?.storeName ||
-      `${fallbackName}'s Store`;
-    const initialBio = sellerStore.storeBio ?? profile.storeBio ?? profile.bio ?? "";
-    const initialAddress =
-      sellerStore.storeAddress ||
-      profile.storeAddress ||
-      buyer.address ||
-      profile.address ||
-      "Batam, Indonesia";
-    const initialPhone =
-      sellerStore.storePhone ??
-      profile.storePhone ??
-      buyer.phone ??
-      profile.phone ??
-      user?.telepon ??
-      "";
-
-    setStoreName(initialName);
-    setStoreBio(initialBio);
-    setStoreAddress(initialAddress);
-    setStorePhone(initialPhone);
-  }, [
-    sellerStore.storeName,
-    sellerStore.storeBio,
-    sellerStore.storeAddress,
-    sellerStore.storePhone,
-    profile.storeName,
-    profile.storeBio,
-    profile.bio,
-    profile.storeAddress,
-    profile.storePhone,
-    profile.address,
-    profile.phone,
-    buyer.address,
-    buyer.phone,
-    user?.storeName,
-    user?.telepon,
-    fallbackName,
-  ]);
+  const hasMountedRef = useRef(false);
+  const reverseTimerRef = useRef(null);
+  const reverseSeqRef = useRef(0);
 
   useEffect(() => {
     let active = true;
 
     async function initLocation() {
       setLocating(true);
-      const savedAnchorLat = sellerStore.storeAnchorLat ?? profile.storeAnchorLat;
-      const savedAnchorLng = sellerStore.storeAnchorLng ?? profile.storeAnchorLng;
-      const savedLat = sellerStore.storeLat ?? profile.storeLat;
-      const savedLng = sellerStore.storeLng ?? profile.storeLng;
-      const initialAddress =
-        sellerStore.storeAddress ||
-        profile.storeAddress ||
-        buyer.address ||
-        profile.address ||
-        "Batam, Indonesia";
-
-      const savedAnchor =
-        typeof savedAnchorLat === "number" && typeof savedAnchorLng === "number"
-          ? { lat: savedAnchorLat, lng: savedAnchorLng }
-          : null;
-
-      const resolvedAnchor =
-        savedAnchor || (await geocodeAddressToCoord(initialAddress, buyerLocation));
+      const baseCoord =
+        buyerLocation &&
+        typeof buyerLocation.lat === "number" &&
+        typeof buyerLocation.lng === "number"
+          ? { lat: buyerLocation.lat, lng: buyerLocation.lng }
+          : DEFAULT_STORE_ANCHOR;
 
       if (!active) return;
-      setAnchor(resolvedAnchor);
+      setAnchor(baseCoord);
 
-      if (typeof savedLat === "number" && typeof savedLng === "number") {
-        const clamped = clampToStoreRadius(
-          resolvedAnchor,
-          { lat: savedLat, lng: savedLng },
-          STORE_RADIUS_LIMIT_M
-        );
-        setPin({
-          lat: clamped.lat,
-          lng: clamped.lng,
-          distanceMeters: clamped.distanceMeters,
-          clamped: clamped.clamped,
-        });
-      } else {
-        const seed = sellerEmail || fallbackName || "reown-seller";
-        const initialPin = getInitialStorePin(
-          resolvedAnchor,
-          seed,
-          STORE_RADIUS_LIMIT_M
-        );
-        setPin({
-          lat: initialPin.lat,
-          lng: initialPin.lng,
-          distanceMeters: initialPin.distanceMeters,
-          clamped: false,
-        });
-      }
+      const seed = sellerEmail || fallbackName || "reown-seller";
+      const initialPin = getInitialStorePin(baseCoord, seed, STORE_RADIUS_LIMIT_M);
+      setPin({
+        lat: initialPin.lat,
+        lng: initialPin.lng,
+        distanceMeters: initialPin.distanceMeters,
+        clamped: false,
+      });
 
       setLocating(false);
     }
@@ -163,29 +95,29 @@ export default function SetupTokoPage() {
     return () => {
       active = false;
     };
-  }, [
-    sellerStore.storeAnchorLat,
-    sellerStore.storeAnchorLng,
-    sellerStore.storeLat,
-    sellerStore.storeLng,
-    sellerStore.storeAddress,
-    profile.storeAnchorLat,
-    profile.storeAnchorLng,
-    profile.storeLat,
-    profile.storeLng,
-    profile.storeAddress,
-    profile.address,
-    buyer.address,
-    sellerEmail,
-    fallbackName,
-    buyerLocation,
-  ]);
+  }, [buyerLocation, sellerEmail, fallbackName]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      hasMountedRef.current = true;
+    }, 300);
+    return () => {
+      clearTimeout(t);
+      if (reverseTimerRef.current) clearTimeout(reverseTimerRef.current);
+    };
+  }, []);
 
   const handleSearchAddress = async () => {
     const query = storeAddress.trim();
     if (!query) {
       setErrorMsg("Masukkan alamat toko terlebih dahulu untuk mencari lokasi.");
       return;
+    }
+
+    if (reverseTimerRef.current) {
+      clearTimeout(reverseTimerRef.current);
+      reverseSeqRef.current += 1;
+      setResolvingAddress(false);
     }
 
     setErrorMsg("");
@@ -216,9 +148,37 @@ export default function SetupTokoPage() {
     }
   };
 
-  const handleAnchorChange = useCallback((nextAnchor) => {
-    setAnchor(nextAnchor);
+  const triggerReverseGeocode = useCallback((coord) => {
+    if (!coord || typeof coord.lat !== "number" || typeof coord.lng !== "number") return;
+    if (!hasMountedRef.current) return;
+
+    if (reverseTimerRef.current) {
+      clearTimeout(reverseTimerRef.current);
+    }
+
+    const seq = ++reverseSeqRef.current;
+    setResolvingAddress(true);
+
+    reverseTimerRef.current = setTimeout(async () => {
+      const resolved = await reverseGeocodeCoord(coord.lat, coord.lng);
+      if (seq !== reverseSeqRef.current) return;
+      if (resolved) {
+        setStoreAddress(resolved);
+      }
+      setResolvingAddress(false);
+    }, 550);
   }, []);
+
+  const handleAnchorChange = useCallback(
+    (nextAnchor) => {
+      if (!nextAnchor || typeof nextAnchor.lat !== "number" || typeof nextAnchor.lng !== "number") {
+        return;
+      }
+      setAnchor(nextAnchor);
+      triggerReverseGeocode(nextAnchor);
+    },
+    [triggerReverseGeocode]
+  );
 
   const handlePinChange = useCallback((nextPin) => {
     setPin(nextPin);
@@ -241,6 +201,8 @@ export default function SetupTokoPage() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (saving) return;
+
     const trimmedStore = storeName.trim();
     const trimmedBio = storeBio.trim();
     const trimmedAddress = storeAddress.trim();
@@ -260,19 +222,8 @@ export default function SetupTokoPage() {
 
     const finalClamped = clampToStoreRadius(anchor, pin, STORE_RADIUS_LIMIT_M);
 
-    updateProfile({
-      storeName: trimmedStore,
-      storeBio: trimmedBio,
-      storeAddress: trimmedAddress,
-      storePhone: trimmedPhone,
-      storeAnchorLat: anchor.lat,
-      storeAnchorLng: anchor.lng,
-      storeLat: finalClamped.lat,
-      storeLng: finalClamped.lng,
-      isSellerActive: true,
-      sellerSetupCompleted: true,
-      sellerStore: {
-        ...sellerStore,
+    updateSellerProfile(
+      {
         storeName: trimmedStore,
         storeBio: trimmedBio,
         storeAddress: trimmedAddress,
@@ -283,48 +234,16 @@ export default function SetupTokoPage() {
         storeLng: finalClamped.lng,
         sellerSetupCompleted: true,
       },
-    });
+      { syncProducts: true, activateSeller: true }
+    );
 
-    if (switchRole) {
-      switchRole({
-        role: "penjual",
-        storeName: trimmedStore,
-        storeBio: trimmedBio,
-        storeAddress: trimmedAddress,
-        storePhone: trimmedPhone,
-      });
-    }
-
-    if (sellerEmail) {
-      const currentProducts = getSellerProducts();
-      const updatedProducts = currentProducts.map((item) => {
-        const ownerMatch =
-          String(item.storeId || item.sellerEmail || "").toLowerCase() ===
-          sellerEmail.toLowerCase();
-        if (!ownerMatch) return item;
-        return {
-          ...item,
-          store: trimmedStore,
-          sellerName: trimmedStore,
-          storeBio: trimmedBio,
-          storePhone: trimmedPhone,
-          location: trimmedAddress,
-          lat: finalClamped.lat,
-          lng: finalClamped.lng,
-        };
-      });
-      saveSellerProducts(updatedProducts);
-    }
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("reown:store-updated"));
-    }
-
-    router.push("/penjual/beranda");
+    setRoleBanner(`Role berhasil beralih ke Mode Penjual (${trimmedStore}). Mengalihkan ke beranda...`);
+    setTimeout(() => {
+      router.push("/penjual/beranda");
+    }, 900);
   };
 
   const handleBackToBuyer = () => {
-    toggleSellerMode(false);
     if (switchRole) {
       switchRole({ role: "pembeli" });
     }
@@ -357,6 +276,22 @@ export default function SetupTokoPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-stone-800">
+              <Mail size={13} className="text-stone-500" /> Email Akun
+              <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-stone-400">
+                <Lock size={11} /> Terkunci
+              </span>
+            </label>
+            <input
+              type="email"
+              value={sellerEmail || "-"}
+              readOnly
+              aria-readonly="true"
+              className="w-full cursor-not-allowed rounded-xl border border-stone-200 bg-stone-100 px-3.5 py-2.5 text-sm text-stone-600 outline-none"
+            />
+          </div>
+
           <div>
             <label className="mb-1.5 block text-xs font-bold text-stone-800">
               Nama Toko (Publik) <span className="text-[#D85834]">*</span>
@@ -427,6 +362,11 @@ export default function SetupTokoPage() {
                 <Search size={14} /> {searchingAddress ? "Mencari..." : "Cari"}
               </button>
             </div>
+            <p className="mt-1 text-[11px] text-stone-500">
+              {resolvingAddress
+                ? "Menyesuaikan alamat dari titik hitam..."
+                : "Ketik alamat lalu klik Cari, atau geser titik hitam di peta agar alamat ikut terisi."}
+            </p>
           </div>
 
           <div className="pt-2">
@@ -473,6 +413,17 @@ export default function SetupTokoPage() {
             </p>
           )}
 
+          {roleBanner && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-900"
+            >
+              <Check size={15} className="shrink-0 text-emerald-600" />
+              <span>{roleBanner}</span>
+            </div>
+          )}
+
           <div className="pt-3">
             <button
               type="submit"
@@ -480,7 +431,7 @@ export default function SetupTokoPage() {
               className="flex w-full items-center justify-center gap-2 rounded-full bg-stone-900 px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#D85834] disabled:opacity-60"
             >
               <Check size={16} />
-              {saving ? "Menyimpan Toko..." : "Simpan & Masuk Mode Penjual"}
+              {saving ? "Mengaktifkan Mode Penjual..." : "Simpan & Masuk Mode Penjual"}
             </button>
           </div>
         </form>

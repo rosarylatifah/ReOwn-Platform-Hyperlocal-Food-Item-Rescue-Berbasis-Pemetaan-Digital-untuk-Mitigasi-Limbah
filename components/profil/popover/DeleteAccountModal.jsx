@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { motion } from "motion/react";
 import { Trash2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { useProfile } from "@/app/context/profile";
+import { useBuyerProfile } from "@/app/pembeli/context/buyerProfile";
 import { fraunces } from "@/lib/fonts";
 
 const focusRing =
@@ -12,7 +12,7 @@ const focusRing =
 
 export default function DeleteAccountModal({ isOpen, onClose }) {
   const { deleteAccount } = useAuth();
-  const { profile } = useProfile();
+  const { buyerProfile: profile } = useBuyerProfile();
 
   const [deletePw, setDeletePw] = useState("");
   const [deleteErr, setDeleteErr] = useState("");

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Plus, ChevronDown, Image as ImageIcon, ShieldAlert, AlertTriangle } from 'lucide-react';
 import SellerNavbar from '@/components/penjual/SellerNavbar';
@@ -20,6 +20,21 @@ import StatusDot from '@/components/ui/StatusDot';
 import { fraunces, gochiHand } from '@/lib/fonts';
 import { useProductManager } from '@/app/penjual/hooks/useProductManager';
 import { useNotification } from '@/app/context/notification';
+import { PRODUCTS_UPDATED_EVENT } from '@/lib/productHelper';
+
+const URGENCY_RANK = {
+  mendesak: 0,
+  mendadak: 0,
+  segera: 1,
+  normal: 2,
+};
+
+function getNormalizedUrgencyRank(item, nowMs) {
+  const eff = String(getEffectiveUrgency(item, nowMs) || '').trim().toLowerCase();
+  if (eff in URGENCY_RANK) return URGENCY_RANK[eff];
+  const fallback = getUrgencySortRank(item, nowMs);
+  return typeof fallback === 'number' ? fallback : 3;
+}
 
 export default function SellerProductsPage() {
   const searchParams = useSearchParams();
@@ -49,21 +64,33 @@ export default function SellerProductsPage() {
 
   const { addNotification } = useNotification();
 
+  const syncClock = useCallback(() => setNowMs(Date.now()), []);
+
   useEffect(() => {
-    const syncClock = () => setNowMs(Date.now());
     syncClock();
     const timer = setInterval(syncClock, 15_000);
     const onFocusOrVis = () => {
       if (document.visibilityState === 'visible') syncClock();
     };
+    const onStorage = (e) => {
+      if (!e?.key || e.key === 'reown:seller-products:v1' || e.key === 'reown_seller_products') {
+        syncClock();
+      }
+    };
+
     window.addEventListener('focus', onFocusOrVis);
     document.addEventListener('visibilitychange', onFocusOrVis);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener(PRODUCTS_UPDATED_EVENT, syncClock);
+
     return () => {
       clearInterval(timer);
       window.removeEventListener('focus', onFocusOrVis);
       document.removeEventListener('visibilitychange', onFocusOrVis);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener(PRODUCTS_UPDATED_EVENT, syncClock);
     };
-  }, []);
+  }, [syncClock]);
 
   useEffect(() => {
     const qCat = String(searchParams?.get('category') || '').toLowerCase();
@@ -118,8 +145,8 @@ export default function SellerProductsPage() {
       const rankB = getProductSortRank(b, nowMs);
       if (rankA !== rankB) return rankA - rankB;
 
-      const urgA = getUrgencySortRank(a, nowMs);
-      const urgB = getUrgencySortRank(b, nowMs);
+      const urgA = getNormalizedUrgencyRank(a, nowMs);
+      const urgB = getNormalizedUrgencyRank(b, nowMs);
       if (urgA !== urgB) return urgA - urgB;
 
       const expA = getNearestExpiryMs(a);
@@ -220,9 +247,9 @@ export default function SellerProductsPage() {
                 className="cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white py-2.5 pl-3.5 pr-9 text-xs font-semibold text-stone-800 shadow-sm outline-none transition-colors hover:border-[#FF7A1A] focus:border-[#FF7A1A]"
               >
                 <option value="all">Semua Urgensi</option>
-                <option value="Normal">Normal</option>
-                <option value="Segera">Segera</option>
                 <option value="Mendesak">Mendesak</option>
+                <option value="Segera">Segera</option>
+                <option value="Normal">Normal</option>
               </select>
               <ChevronDown
                 size={14}
@@ -271,7 +298,7 @@ export default function SellerProductsPage() {
               onClick={handleOpenAddModal}
               onMouseEnter={() => setHoveredAddBtn(true)}
               onMouseLeave={() => setHoveredAddBtn(false)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF7A1A] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#FF6200] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A1A]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#16A34A] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#15803D] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16A34A]"
             >
               <Plus size={15} strokeWidth={3} /> Tambah Produk
             </button>
@@ -334,7 +361,7 @@ export default function SellerProductsPage() {
                       item={item}
                       nowMs={nowMs}
                       isHovered={hoveredCard === item.id}
-                      onHover={() => setHoveredCard(item.id)}
+                      onHover={() => setHoveredCard(null)}
                       onLeave={() => setHoveredCard(null)}
                       onEdit={handleOpenEditModal}
                       onDelete={handleDelete}
@@ -369,7 +396,7 @@ export default function SellerProductsPage() {
                       item={item}
                       nowMs={nowMs}
                       isHovered={hoveredCard === item.id}
-                      onHover={() => setHoveredCard(item.id)}
+                      onHover={() => setHoveredCard(null)}
                       onLeave={() => setHoveredCard(null)}
                       onEdit={handleOpenEditModal}
                       onDelete={handleDelete}

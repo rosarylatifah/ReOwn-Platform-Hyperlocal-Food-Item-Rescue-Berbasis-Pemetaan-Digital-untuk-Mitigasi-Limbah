@@ -56,16 +56,21 @@ export function OrdersProvider({ children }) {
     []
   );
 
-  // Batalkan/tolak: status jadi Dibatalkan, stok dikembalikan, salinan ke riwayat
-  const cancelOrder = useCallback((id) => {
+  // Batalkan/tolak: status jadi Dibatalkan, stok dikembalikan (kecuali restoreStock: false), salinan ke riwayat
+  const cancelOrder = useCallback((id, meta = {}) => {
     let cancelledItem = null;
+    const {
+      cancelledBy = "user",
+      cancelReason = "",
+      restoreStock = true,
+    } = meta;
 
     setOrders((prev) =>
       prev.map((o) => {
         if (String(o.id) !== String(id)) return o;
         if (o.status === "Dibatalkan" || o.status === "Selesai") return o;
 
-        if (o.productId != null) {
+        if (restoreStock && o.productId != null) {
           const k = String(o.productId);
           setProductStocks((s) => ({ ...s, [k]: (s[k] ?? 5) + (o.quantity || 1) }));
         }
@@ -74,6 +79,8 @@ export function OrdersProvider({ children }) {
           ...o,
           status: "Dibatalkan",
           statusType: "cancelled",
+          cancelledBy,
+          cancelReason,
           canceledAt: new Date().toLocaleString("id-ID"),
         };
 

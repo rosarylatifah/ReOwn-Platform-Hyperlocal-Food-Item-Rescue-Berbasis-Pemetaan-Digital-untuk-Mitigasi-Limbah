@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { fraunces } from '@/lib/fonts';
-import { useProfile } from '@/app/context/profile';
 import { compressImage } from '@/lib/productHelper';
 import { validateExpiry } from '@/lib/pembeli/productExpiry';
 import dynamic from 'next/dynamic';
@@ -26,7 +25,6 @@ export default function ProductModal({
   setFormData,
   onSubmit
 }) {
-  const { profile } = useProfile();
   const [gpsMsg, setGpsMsg] = useState('');
 
   if (!isOpen) return null;

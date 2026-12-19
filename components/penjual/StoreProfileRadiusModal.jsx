@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { MapPin, Store, Check, X, Search, Phone } from "lucide-react";
 import { fraunces } from "@/lib/fonts";
-import { useProfile } from "@/app/context/profile";
+import { useSellerProfile } from "@/app/penjual/context/sellerProfile";
 import { useAuth } from "@/lib/auth";
 import { useUserLocation } from "@/lib/locationStore";
 import {
@@ -27,7 +27,7 @@ const StoreRadiusMap = dynamic(() => import("@/components/penjual/StoreRadiusMap
 });
 
 export default function StoreProfileRadiusModal({ isOpen, onClose }) {
-  const { profile, updateProfile } = useProfile();
+  const { sellerProfile: profile, updateProfile } = useSellerProfile();
   const { user, switchRole } = useAuth();
   const { location: buyerLocation } = useUserLocation();
 

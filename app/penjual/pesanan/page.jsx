@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { MapPin, Clock, User, PackageCheck, Eye, CheckCircle2, Check, X } from "lucide-react";
 
@@ -10,6 +10,7 @@ import SectionHeading from "@/components/ui/SectionHeading";
 import { fraunces } from "@/lib/fonts";
 import { useOrders } from "@/lib/ordersStore";
 import { useNotification } from "@/app/context/notification";
+import { useOrderCompletion } from "@/app/pembeli/hooks/useOrderCompletion";
 
 const isFree = (price) => /^(gratis|free)$/i.test(String(price || "").trim());
 
@@ -59,9 +60,19 @@ export default function SellerOrders() {
   const { addNotification } = useNotification();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
+  const orderIdParam = searchParams.get("orderId");
 
-  const [activeTab, setActiveTab] = React.useState("Menunggu Konfirmasi");
-  const [detail, setDetail] = React.useState(null);
+  useOrderCompletion();
+
+  const [activeTab, setActiveTab] = useState("Menunggu Konfirmasi");
+  const [detail, setDetail] = useState(null);
+  const [highlightOrderId, setHighlightOrderId] = useState(null);
+  const orderRefs = useRef({});
+
+  // Sembunyikan pesanan yang dibatalkan langsung oleh pembeli dari tab Dibatalkan penjual
+  const items = orders
+    .map(toView)
+    .filter((o) => !(o.status === "Dibatalkan" && o.cancelledBy === "buyer"));
 
   useEffect(() => {
     if (tabParam) {
@@ -69,7 +80,28 @@ export default function SellerOrders() {
     }
   }, [tabParam]);
 
-  const items = orders.map(toView);
+  useEffect(() => {
+    if (!orderIdParam || items.length === 0) return;
+    const target = items.find((o) => String(o.id) === String(orderIdParam));
+    if (!target) return;
+
+    setActiveTab(target.status);
+    setHighlightOrderId(target.id);
+
+    const scrollTimer = setTimeout(() => {
+      orderRefs.current[target.id]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+
+    const clearTimer = setTimeout(() => {
+      setHighlightOrderId(null);
+    }, 3200);
+
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [orderIdParam, orders.length]);
+
   const countOf = (s) => items.filter((o) => o.status === s).length;
   const visible = items.filter((o) => o.status === activeTab);
 
@@ -83,24 +115,29 @@ export default function SellerOrders() {
 
       addNotification({
         role: "pembeli",
+        orderId: item.id,
         title: "Pesanan Diproses!",
         message: `Penjual telah menerima pesanan ${item.name}. Pesanan kamu sedang disiapkan.`,
         type: "order",
-        link: "/pembeli/pesanan?tab=proses",
+        link: `/pembeli/pesanan?tab=proses&orderId=${encodeURIComponent(item.id)}`,
       });
     }
   };
 
   const handleTolak = (item) => {
     if (confirm(`Apakah kamu yakin ingin menolak pesanan "${item.name}"?`)) {
-      cancelOrder(item.id);
+      cancelOrder(item.id, {
+        cancelledBy: "seller",
+        cancelReason: "Ditolak oleh penjual",
+      });
 
       addNotification({
         role: "pembeli",
+        orderId: item.id,
         title: "Pesanan Ditolak",
         message: `Mohon maaf, pesanan ${item.name} ditolak oleh penjual.`,
         type: "expired",
-        link: "/pembeli/pesanan?tab=batal",
+        link: `/pembeli/pesanan?tab=batal&orderId=${encodeURIComponent(item.id)}`,
       });
     }
   };
@@ -118,10 +155,11 @@ export default function SellerOrders() {
 
       addNotification({
         role: "pembeli",
+        orderId: item.id,
         title: "Produk Sudah Diserahkan",
         message: `Penjual telah menyerahkan ${item.name}. Silakan konfirmasi penerimaan di halaman pesanan kamu.`,
         type: "order",
-        link: "/pembeli/pesanan?tab=selesai",
+        link: `/pembeli/pesanan?tab=selesai&orderId=${encodeURIComponent(item.id)}`,
       });
     }
   };
@@ -200,85 +238,96 @@ export default function SellerOrders() {
           {/* DAFTAR */}
           <div className="mt-8 flex flex-col gap-4">
             {visible.length > 0 ? (
-              visible.map((item) => (
-                <article
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-white p-5 shadow-[0_8px_24px_rgba(120,70,30,0.08)] ring-1 ring-stone-100 transition duration-300 hover:-translate-y-1 hover:shadow-[0_14px_32px_rgba(217,90,54,0.16)] hover:ring-[#D95A36]/60 md:px-6"
-                >
-                  <div className="flex items-center gap-5">
-                    <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#FDE3D9]/60 text-[11px] font-medium text-stone-400">
-                      {item.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
-                      ) : (
-                        "Foto Produk"
-                      )}
-                      <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#D95A36]">
-                        {item.category}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <h3 className={`${fraunces.className} text-lg font-extrabold leading-tight text-stone-900`}>
-                          {item.name}
-                          {item.quantity > 1 && <span className="ml-2 text-sm text-stone-500">x{item.quantity}</span>}
-                        </h3>
-                        <span className={`text-sm font-bold ${isFree(item.price) ? "text-emerald-700" : "text-[#D95A36]"}`}>
-                          {item.price}
+              visible.map((item) => {
+                const isHighlighted = String(highlightOrderId) === String(item.id);
+                return (
+                  <article
+                    key={item.id}
+                    ref={(el) => {
+                      if (el) orderRefs.current[item.id] = el;
+                      else delete orderRefs.current[item.id];
+                    }}
+                    className={`flex flex-wrap items-center justify-between gap-4 rounded-[22px] p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_32px_rgba(217,90,54,0.16)] hover:ring-2 hover:ring-[#D95A36]/60 md:px-6 ${
+                      isHighlighted
+                        ? "-translate-y-0.5 bg-[#FFF6F2] shadow-[0_16px_36px_rgba(217,90,54,0.28)] ring-2 ring-[#D95A36]"
+                        : "bg-white shadow-[0_8px_24px_rgba(120,70,30,0.08)] ring-1 ring-stone-100"
+                    }`}
+                  >
+                    <div className="flex items-center gap-5">
+                      <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#FDE3D9]/60 text-[11px] font-medium text-stone-400">
+                        {item.image ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                        ) : (
+                          "Foto Produk"
+                        )}
+                        <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#D95A36]">
+                          {item.category}
                         </span>
                       </div>
 
-                      <span
-                        className="inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-                        style={{ backgroundColor: item.statusBg, color: item.statusColor }}
-                      >
-                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.statusColor }} />
-                        {item.status}
-                      </span>
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <h3 className={`${fraunces.className} text-lg font-extrabold leading-tight text-stone-900`}>
+                            {item.name}
+                            {item.quantity > 1 && <span className="ml-2 text-sm text-stone-500">x{item.quantity}</span>}
+                          </h3>
+                          <span className={`text-sm font-bold ${isFree(item.price) ? "text-emerald-700" : "text-[#D95A36]"}`}>
+                            {item.price}
+                          </span>
+                        </div>
 
-                      <p className="flex items-center gap-1.5 text-[13px] text-stone-600">
-                        <User size={14} className="text-[#D95A36]" />
-                        Pembeli: <strong className="text-stone-900">{item.buyer}</strong>
-                      </p>
-
-                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-stone-500">
-                        <span className="flex items-center gap-1.5">
-                          <MapPin size={14} className="text-[#D95A36]" /> {item.location}
+                        <span
+                          className="inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                          style={{ backgroundColor: item.statusBg, color: item.statusColor }}
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.statusColor }} />
+                          {item.status}
                         </span>
-                        <span className="flex items-center gap-1.5">
-                          <Clock size={13} /> {item.date}
-                        </span>
-                      </p>
 
-                      <button
-                        type="button"
-                        onClick={() => handleLihatDetail(item)}
-                        className="mt-1 flex w-fit items-center gap-1.5 rounded-full bg-[#FDE3D9] px-3.5 py-1.5 text-xs font-bold text-[#D95A36] transition hover:bg-[#FBD2C2]"
-                      >
-                        <Eye size={13} /> Lihat Detail
-                      </button>
+                        <p className="flex items-center gap-1.5 text-[13px] text-stone-600">
+                          <User size={14} className="text-[#D95A36]" />
+                          Pembeli: <strong className="text-stone-900">{item.buyer}</strong>
+                        </p>
+
+                        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-stone-500">
+                          <span className="flex items-center gap-1.5">
+                            <MapPin size={14} className="text-[#D95A36]" /> {item.location}
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <Clock size={13} /> {item.date}
+                          </span>
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => handleLihatDetail(item)}
+                          className="mt-1 flex w-fit items-center gap-1.5 rounded-full bg-[#FDE3D9] px-3.5 py-1.5 text-xs font-bold text-[#D95A36] transition hover:bg-[#FBD2C2]"
+                        >
+                          <Eye size={13} /> Lihat Detail
+                        </button>
+                      </div>
                     </div>
-                  </div>
 
-                  {item.status === "Menunggu Konfirmasi" && (
-                    <div className="flex items-center gap-2.5">
-                      <button type="button" onClick={() => handleTolak(item)} className={btnOutline}>
-                        <X size={16} /> Tolak
-                      </button>
-                      <button type="button" onClick={() => handleTerima(item)} className={btnPrimary}>
-                        <Check size={16} /> Terima
-                      </button>
-                    </div>
-                  )}
+                    {item.status === "Menunggu Konfirmasi" && (
+                      <div className="flex items-center gap-2.5">
+                        <button type="button" onClick={() => handleTolak(item)} className={btnOutline}>
+                          <X size={16} /> Tolak
+                        </button>
+                        <button type="button" onClick={() => handleTerima(item)} className={btnPrimary}>
+                          <Check size={16} /> Terima
+                        </button>
+                      </div>
+                    )}
 
-                  {item.status === "Dalam Proses" && (
-                    <button type="button" onClick={() => handleSerahTerima(item)} className={btnPrimary}>
-                      <CheckCircle2 size={16} /> Serah Terima Produk
-                    </button>
-                  )}
-                </article>
-              ))
+                    {item.status === "Dalam Proses" && (
+                      <button type="button" onClick={() => handleSerahTerima(item)} className={btnPrimary}>
+                        <CheckCircle2 size={16} /> Serah Terima Produk
+                      </button>
+                    )}
+                  </article>
+                );
+              })
             ) : (
               <div className="rounded-[22px] border border-dashed border-[#D3C5B4] bg-white/80 px-6 py-16 text-center">
                 <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#FDE3D9] text-[#D95A36]">

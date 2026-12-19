@@ -160,13 +160,6 @@ export default function ProductCard({
             alt={item.name}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
-          <span
-            className={`absolute left-3 top-3 rounded-full border-2 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-wide capitalize shadow-sm ${
-              isFood ? 'border-[#FF7A1A] text-[#D95A00]' : 'border-[#16A34A] text-[#15803D]'
-            }`}
-          >
-            {item.category}
-          </span>
 
           {expired ? (
             <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
