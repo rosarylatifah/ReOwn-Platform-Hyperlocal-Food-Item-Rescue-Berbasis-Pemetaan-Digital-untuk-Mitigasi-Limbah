@@ -101,6 +101,7 @@ export function NotificationProvider({ children }) {
   const addNotification = useCallback(
     ({
       role = "pembeli",
+      ownerEmail,
       title,
       message,
       type = "info",

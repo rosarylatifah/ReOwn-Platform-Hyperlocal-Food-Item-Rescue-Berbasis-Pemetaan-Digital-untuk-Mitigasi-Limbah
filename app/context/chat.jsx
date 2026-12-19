@@ -29,6 +29,7 @@ function isVisibleToRole(msg, role) {
 }
 
 function makeMessagePreview(msg, role) {
+  if (msg.product && !msg.text) return `Membagikan produk: ${msg.product.name}`;
   if (!msg) return "";
   if (msg.text) return msg.edited ? `${msg.text} (diedit)` : msg.text;
   if (msg.viewOnce) {
@@ -74,6 +75,7 @@ export function ChatProvider({ children, role: explicitRole }) {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [blocks, setBlocks] = useState([]);
   const [reports, setReports] = useState([]);
+  const [pendingProduct, setPendingProduct] = useState(null);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -269,6 +271,7 @@ export function ChatProvider({ children, role: explicitRole }) {
     (info) => {
       const chatId = openChat(info);
       setPendingChatId(chatId);
+      setPendingProduct(info.product && role === "buyer" ? { chatId, product: info.product } : null);
       setIsPopoverOpen(true);
       if (typeof window !== "undefined") {
         window.dispatchEvent(
@@ -279,10 +282,11 @@ export function ChatProvider({ children, role: explicitRole }) {
       }
       return chatId;
     },
-    [openChat]
+    [openChat, role]
   );
 
   const clearPending = useCallback(() => setPendingChatId(null), []);
+  const clearPendingProduct = useCallback(() => setPendingProduct(null), []);
 
   const sendMessage = useCallback(
     (chatId, textOrPayload, extraPayload = {}) => {
@@ -303,11 +307,14 @@ export function ChatProvider({ children, role: explicitRole }) {
       const cleanText = String(raw.text || "").trim();
       const hasImage = Boolean(raw.image);
       const hasLocation = Boolean(raw.location);
-      if (!cleanText && !hasImage && !hasLocation) return;
+      const hasProduct = Boolean(raw.product);
+      if (!cleanText && !hasImage && !hasLocation && !hasProduct) return;
 
       const previewText =
         cleanText ||
-        (raw.viewOnce ? "Foto sekali lihat" : hasImage ? "Mengirim gambar" : "Berbagi lokasi");
+        (hasProduct
+          ? `Membagikan produk: ${raw.product.name}`
+          : raw.viewOnce ? "Foto sekali lihat" : hasImage ? "Mengirim gambar" : "Berbagi lokasi");
       const ts = Date.now();
       const other = role === "buyer" ? "seller" : "buyer";
 
@@ -322,6 +329,7 @@ export function ChatProvider({ children, role: explicitRole }) {
         openedBy: [],
         deletedFor: [],
         location: raw.location || null,
+        product: raw.product || null,
         edited: false,
         ts,
         time: formatChatTime(ts),
@@ -547,6 +555,8 @@ export function ChatProvider({ children, role: explicitRole }) {
         requestOpenChat,
         pendingChatId,
         clearPending,
+        pendingProduct,
+        clearPendingProduct,
         isPopoverOpen,
         openPopover,
         closePopover,

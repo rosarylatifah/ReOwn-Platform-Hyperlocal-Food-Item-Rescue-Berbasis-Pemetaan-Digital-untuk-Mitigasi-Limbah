@@ -6,7 +6,7 @@ import { SANCTION_LABEL } from "./labels";
 import {
   ADMIN_STATE_KEY, SELLER_APPEALS_KEY, SELLER_PRODUCTS_KEY,
   notifySeller, pushAppealResult, pushSellerStatus,
-  readAdminState, syncSellerProducts, writeAdminState,
+  readAdminState, syncSellerProducts, writeAdminState, notifyUser,
 } from "./persist";
 
 export const ADMIN = { name: "Admin", email: "admin@reown.org" };
@@ -88,7 +88,8 @@ export function AdminProvider({ children }) {
       .forEach((p) => {
         pushSellerStatus(p, true, reason);
         if (p.source === "seller" && (source === "langsung" || source === "laporan")) {
-          notifySeller({
+          notifyUser({
+            email: getUser(p.sellerId)?.email,
             title: "Produk Di-takedown Admin",
             message: `Produkmu “${p.name}” diturunkan: ${reason}. Kamu bisa mengajukan banding.`,
             type: "warning",
@@ -152,7 +153,7 @@ export function AdminProvider({ children }) {
     if (!p || p.status !== "diturunkan") return;
     pushSellerStatus(p, false);
     if (p.source === "seller") {
-      notifySeller({ title: "Produk Dipulihkan", message: `Produkmu “${p.name}” sudah dipulihkan admin.`, type: "success" });
+      notifySeller({ email: getUser(p.sellerId)?.email, title: "Produk Dipulihkan", message: `Produkmu “${p.name}” sudah dipulihkan admin.`, type: "success" });
     }
     setProducts((prev) => prev.map((x) => (x.id === id ? { ...x, status: "aktif", removal: undefined } : x)));
     log(`Admin memulihkan produk “${p.name}”`, "/admin/produk", { productId: id, userId: p.sellerId });
@@ -177,9 +178,21 @@ export function AdminProvider({ children }) {
       ),
     );
     log(`Admin menerima laporan terhadap @${handle(r.reportedUserId)} (${SANCTION_LABEL[sanction]})`, "/admin/laporan", { reportId: id, userId: r.reportedUserId, productId: r.productId }, note);
-    if (sanction === "peringatan" || sanction === "suspend" || sanction === "ban") {
-      mailUser(r.reportedUserId, sanction === "ban" ? "pemblokiran akun" : sanction === "suspend" ? "suspend akun" : "peringatan");
-    }
+    notifyUser({
+      email: getUser(r.reporterId)?.email,
+      title: "Laporanmu Diterima",
+      message: `Admin menindaklanjuti laporanmu terhadap @${handle(r.reportedUserId)}. Terima kasih sudah membantu.`,
+      type: "success",
+      link: "/pembeli/beranda",
+    });
+    notifyUser({
+      email: getUser(r.reportedUserId)?.email,
+      title: "Ada Tindakan pada Akunmu",
+      message: `Laporan terhadap akunmu diterima. Tindakan: ${SANCTION_LABEL[sanction]}.`,
+      type: "warning",
+      link: "/penjual/kelola-produk?status=admin_takedown",
+    });
+    mailUser(r.reportedUserId, sanction === "ban" ? "pemblokiran akun" : sanction === "suspend" ? "suspend akun" : "peringatan");
     notify("Laporan diterima. Sanksi diterapkan.");
   };
 
@@ -192,6 +205,13 @@ export function AdminProvider({ children }) {
       ),
     );
     log(`Admin menolak laporan terhadap @${handle(r.reportedUserId)}`, "/admin/laporan", { reportId: id, userId: r.reportedUserId, productId: r.productId }, note);
+    notifyUser({
+      email: getUser(r.reporterId)?.email,
+      title: "Laporanmu Ditolak",
+      message: note ? `Laporanmu tidak ditindak. Catatan admin: ${note}` : "Laporanmu tidak ditindak oleh admin.",
+      type: "info",
+      link: "/pembeli/beranda",
+    });
     notify("Laporan ditolak.");
   };
 
@@ -204,7 +224,7 @@ export function AdminProvider({ children }) {
       setProducts((prev) => prev.map((p) => (p.id === a.productId ? { ...p, status: "aktif", removal: undefined } : p)));
       if (prod) pushSellerStatus(prod, false);
       if (pushAppealResult(a.id, "diterima", note)) {
-        notifySeller({ title: "Banding Diterima", message: `Produkmu “${prod?.name ?? ""}” dipulihkan dan tampil lagi di katalog.`, type: "success" });
+        notifySeller({ email: getUser(a.userId)?.email, title: "Banding Diterima", message: `Produkmu “${prod?.name ?? ""}” dipulihkan dan tampil lagi di katalog.`, type: "success" });
       }
     } else {
       applyUserStatus(a.userId, "aktif", "");
@@ -220,7 +240,7 @@ export function AdminProvider({ children }) {
     if (!a || a.status !== "menunggu") return;
     setAppeals((prev) => prev.map((x) => (x.id === id ? { ...x, status: "ditolak", adminNote: note, handledAt: nowISO() } : x)));
         if (a.productId && pushAppealResult(a.id, "ditolak", note)) {
-      notifySeller({ title: "Banding Ditolak", message: `Banding untuk “${getProduct(a.productId)?.name ?? "produkmu"}” ditolak. Sanksi tetap berlaku.`, type: "info" });
+      notifySeller({ email: getUser(a.userId)?.email,title: "Banding Ditolak", message: `Banding untuk “${getProduct(a.productId)?.name ?? "produkmu"}” ditolak. Sanksi tetap berlaku.`, type: "info" });
     }
     log(`Admin menolak banding dari @${handle(a.userId)}`, "/admin/laporan", { appealId: id, userId: a.userId, productId: a.productId }, note);
     mailUser(a.userId, "hasil banding (ditolak)");

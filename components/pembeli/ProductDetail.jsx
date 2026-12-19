@@ -98,12 +98,23 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
 
   const handleOpenWebsiteChat = () => {
     setContactNotice("");
+    const img = String(product.image || "");
     requestOpenChat?.({
       storeId,
       storeName,
       buyerName: buyerProfile?.name || "",
       buyerEmail: buyerProfile?.email || "",
       productName: product.name,
+      product: {
+        id: product.id,
+        name: product.name,
+        price: product.price,
+        image: img.startsWith("data:") && img.length > 150000 ? "" : img,
+        description: product.description || "",
+        location: product.location || "",
+        stock: totalStock,
+        category: product.category || "",
+      },
     });
     if (onClose) onClose();
   };

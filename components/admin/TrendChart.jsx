@@ -101,7 +101,7 @@ export default function TrendChart({ pickedDay, onPickDay }) {
   const innerW = W - PAD.l - PAD.r;
   const innerH = H - PAD.t - PAD.b;
   const slot = innerW / range;
-  const bar = Math.min(slot * 0.5, 18);
+  const bar = Math.min(slot * 0.62, 28);
   const yOf = (v) => PAD.t + innerH - (v / max) * innerH;
   const ticks = Array.from(new Set([0, Math.ceil(max / 2), max]));
   const labelStep = Math.max(1, Math.ceil(range / 12));
@@ -189,8 +189,8 @@ export default function TrendChart({ pickedDay, onPickDay }) {
                       onBlur={() => setHover(null)}
                     >
                       <rect className="adm-bar-bg" x={PAD.l + i * slot} y={PAD.t - 4} width={slot} height={innerH + 4} rx="6" />
-                      {rep[i] > 0 && <rect x={x} y={yOf(rep[i])} width={bar} height={hR} rx="3" style={{ background: "var(--series-1)" }} />}
-                      {app[i] > 0 && <rect x={x} y={yOf(rep[i] + app[i])} width={bar} height={hA} rx="3" style={{ fill: "var(--series-2)" }} />}
+                      {rep[i] > 0 && <rect x={x} y={yOf(rep[i])} width={bar} height={hR} rx="3" style={{ background: "var(--hot)" }} />}
+                      {app[i] > 0 && <rect x={x} y={yOf(rep[i] + app[i])} width={bar} height={hA} rx="3" style={{ fill: "var(--hot)" }} />}
                       {(i % labelStep === 0 || i === range - 1) && (
                         <text
                           x={x + bar / 2} y={H - 8} textAnchor="middle" fontSize="10"

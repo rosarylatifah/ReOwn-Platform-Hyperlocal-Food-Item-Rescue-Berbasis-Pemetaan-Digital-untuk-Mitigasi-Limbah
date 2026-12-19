@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useReport } from '@/app/pembeli/context/report';
+import { compressImage } from '@/lib/productHelper';
+import { submitReport } from '@/lib/admin/persist';
 
 export function useReportModal({ product, order, onClose }) {
   const { addReport } = useReport();
@@ -26,10 +28,30 @@ export function useReportModal({ product, order, onClose }) {
     setImagePreview(null);
   };
 
-  const handleSubmitReport = (e) => {
+  const handleSubmitReport = async (e) => {
     e.preventDefault();
     if (!reportReason) {
       alert('Silakan pilih alasan pelaporan terlebih dahulu!');
+      return;
+    }
+
+        let evidenceUrl;
+    if (evidenceImage) {
+      try {
+        evidenceUrl = await compressImage(evidenceImage, 800, 0.7);
+      } catch {}
+    }
+    const sent = submitReport({
+      reportedEmail: targetData?.storeId || product?.storeId,
+      storeName: targetData?.storeName || targetData?.store || targetData?.merchant,
+      productId: isOrderReport ? order?.productId : product?.id,
+      orderId: order?.id,
+      category: reportReason,
+      detail: reportDetail.trim(),
+      evidenceUrl,
+    });
+    if (!sent.ok) {
+      alert(sent.error);
       return;
     }
 

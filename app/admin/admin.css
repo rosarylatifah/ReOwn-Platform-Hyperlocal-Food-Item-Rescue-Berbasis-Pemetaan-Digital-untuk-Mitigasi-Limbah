@@ -26,8 +26,8 @@
   --lime: #8ee06b;
 
   /* Grafik & Seri Data */
-  --series-1: #dc8a68;
-  --series-2: #efcdbb;
+  --series-1: #d34824;
+  --series-2: #e88d67;
 
   /* Status Chips & Badges */
   --ok: #1b6329;    --ok-bg: #e2f4df;
@@ -70,7 +70,7 @@
 .adm-nav { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
 .adm-nav a { display: flex; justify-content: space-between; align-items: center; text-decoration: none; padding: 10px 14px; border-radius: 14px; color: var(--side-ink); transition: background 0.15s ease, color 0.15s ease; }
 .adm-nav a:hover { background: #ffffff14; color: #fff; }
-.adm-nav a[aria-current="page"] { background: #ffffff1c; color: #fff; font-weight: 700; box-shadow: inset 3px 0 0 #95f57c; }
+.adm-nav a[aria-current="page"] { background: var(--hot); color: #fff; font-weight: 700; }
 .adm-badge { background: var(--lime); color: #1d1712; border-radius: 999px; font-size: 12px; font-weight: 700; padding: 0 8px; line-height: 20px; }
 .adm-logout { margin-top: auto; border: 1px solid #ffffff2a; background: none; color: var(--side-ink); border-radius: 14px; padding: 10px; transition: background 0.15s ease; }
 .adm-logout:hover { background: #ffffff14; color: #fff; }
@@ -319,7 +319,7 @@
 .adm-cats { margin-top: 18px; }
 .adm-cat { display: grid; grid-template-columns: minmax(0, 1fr) 90px 24px; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 6px; }
 .adm-cat-bar { height: 8px; background: var(--muted-bg); border-radius: 999px; overflow: hidden; }
-.adm-cat-bar i { display: block; height: 100%; background: var(--series-1); border-radius: 999px; }
+.adm-cat-bar i { display: block; height: 100%; background: var(--hot); border-radius: 999px; }
 .adm-cat b { text-align: right; }
 
 /* ---------- Jejak Kasus / Timeline ---------- */

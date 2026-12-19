@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useChat } from "@/app/context/chat";
 import { LOCATION_CONSENT_KEY, compressImageFile } from "@/lib/chatHelpers";
+import { submitReport } from "@/lib/admin/persist";
 
 const DEFAULT_COORDS = { lat: 1.1301, lng: 104.0529 };
 
@@ -41,6 +42,8 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     role,
     pendingChatId,
     clearPending,
+    pendingProduct,
+    clearPendingProduct,
     getBlockStatus,
     blockUser,
     unblockUser,
@@ -139,6 +142,23 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
       ),
     [getBlockStatus, activeChatId, currentChat]
   );
+
+  // Produk yang ditawarkan untuk dikirim (dari tombol "Hubungi Penjual")
+  const lastSharedProduct = [...messages].reverse().find((m) => m.product)?.product;
+  const offeredProduct =
+    pendingProduct &&
+    pendingProduct.chatId === activeChatId &&
+    !currentBlockStatus.isBlocked &&
+    String(lastSharedProduct?.id ?? "") !== String(pendingProduct.product?.id ?? "")
+      ? pendingProduct.product
+      : null;
+
+  const sendPendingProduct = () => {
+    if (!offeredProduct) return;
+    handleSend(null, { product: offeredProduct });
+    clearPendingProduct?.();
+  };
+  const dismissPendingProduct = () => clearPendingProduct?.();
 
   const showToast = useCallback((msg) => {
     setToastNotice(msg);
@@ -292,6 +312,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   };
 
   const handleClose = () => {
+    clearPendingProduct?.();
     if (clearPending) clearPending();
     setInternalActiveChatId(null);
     setViewingOnceMsg(null);
@@ -305,6 +326,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   };
 
   const goBack = () => {
+    clearPendingProduct?.();
     setInternalActiveChatId(null);
     setViewingOnceMsg(null);
     setPreviewImageMsg(null);
@@ -318,6 +340,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   };
 
   const handleSelectChat = (chatId) => {
+    clearPendingProduct?.();
     resetMsgTools();
     const meta = searchIndexByChat[chatId];
     setHighlightedMsgId(meta?.matchedMsgId || null);
@@ -384,6 +407,28 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   };
 
   const handleSubmitReport = (payload) => {
+    const chat = chats.find((c) => c.id === payload.chatId) || currentChat;
+    const reportedEmail = isSeller ? chat?.buyerEmail : chat?.storeId;
+    const reportedName = isSeller ? chat?.buyerName : chat?.storeName;
+
+    let detail = payload.detail || "";
+    if (payload.type === "message" && payload.msg) {
+      const snippet = String(payload.msg.text || payload.msg.imageName || "Lampiran").slice(0, 100);
+      detail = `[Pesan dilaporkan: "${snippet}"] ${detail}`.trim();
+    }
+    detail = `[Dari chat dengan ${reportedName || "pengguna"}] ${detail}`.trim();
+
+    const sent = submitReport({
+      reportedEmail,
+      storeName: reportedName,
+      category: payload.reason,
+      detail,
+    });
+    if (!sent.ok) {
+      showToast(sent.error);
+      return;
+    }
+
     reportChat(payload);
     setReportTarget(null);
     showToast("Report terkirim.");
@@ -705,5 +750,8 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     handleSelectLocationOption,
     handleAllowLocation,
     handleOpenViewOnce,
+    offeredProduct,
+    sendPendingProduct,
+    dismissPendingProduct,
   };
 }

@@ -9,6 +9,8 @@ import {
 import { useChatPopover } from "@/app/hooks/useChatPopover";
 import ChatList from "@/components/chat/ChatList";
 import ChatPopoverOverlays from "@/components/chat/ChatPopoverOverlays";
+import Link from "next/link";
+import { Package } from "lucide-react";
 
 const ChatLocationMap = dynamic(() => import("@/components/chat/ChatLocationMap"), { ssr: false });
 
@@ -33,10 +35,12 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
   const ui = useChatPopover({ isOpen, onClose, externalActiveChatId, onClearActiveChat });
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [flashMsgId, setFlashMsgId] = useState(null);
+  const [viewProduct, setViewProduct] = useState(null);
   const headerMenuRef = useRef(null);
 
   useEffect(() => {
     setHeaderMenuOpen(false);
+    setViewProduct(null);
   }, [ui.activeChatId, isOpen]);
 
   useEffect(() => {
@@ -262,6 +266,25 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
                           </div>
                         )}
 
+                        {msg.product && (
+                          <button
+                            type="button"
+                            onClick={() => !isSelectMode && setViewProduct(msg.product)}
+                            style={{ display: "flex", gap: "10px", alignItems: "center", width: "230px", maxWidth: "100%", padding: "8px", border: "1px solid #E5E5E5", borderRadius: "12px", backgroundColor: "#FFF", color: "#1A1A1A", cursor: "pointer", textAlign: "left", marginBottom: msg.text ? "8px" : 0 }}
+                          >
+                            {msg.product.image ? (
+                              <img src={msg.product.image} alt={msg.product.name} style={{ width: "48px", height: "48px", borderRadius: "8px", objectFit: "cover", flexShrink: 0 }} />
+                            ) : (
+                              <span style={{ width: "48px", height: "48px", borderRadius: "8px", backgroundColor: "#FFF3ED", display: "grid", placeItems: "center", flexShrink: 0 }}><Package size={20} color="#D95A36" /></span>
+                            )}
+                            <span style={{ minWidth: 0 }}>
+                              <span style={{ display: "block", fontSize: "9px", fontWeight: 700, color: "#D95A36", textTransform: "uppercase" }}>Produk dibahas</span>
+                              <span style={{ display: "block", fontSize: "12px", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{msg.product.name}</span>
+                              <span style={{ display: "block", fontSize: "11px", color: "#666" }}>{msg.product.price}</span>
+                            </span>
+                          </button>
+                        )}
+
                         {isEditing ? (
                           <div style={{ display: "flex", flexDirection: "column", gap: "6px", width: "100%" }}>
                             <input
@@ -305,6 +328,32 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
               </div>
             )}
 
+            {viewProduct && (
+              <div onClick={() => setViewProduct(null)} style={{ position: "absolute", inset: 0, zIndex: 1250, backgroundColor: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
+                <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: "320px", maxHeight: "100%", overflowY: "auto", backgroundColor: "#FFF", borderRadius: "16px", boxShadow: "0 12px 30px rgba(0,0,0,0.25)" }}>
+                  {viewProduct.image && (
+                    <img src={viewProduct.image} alt={viewProduct.name} style={{ width: "100%", height: "150px", objectFit: "cover", borderRadius: "16px 16px 0 0", display: "block" }} />
+                  )}
+                  <div style={{ padding: "14px 16px 16px" }}>
+                    {viewProduct.category && <span style={{ fontSize: "10px", fontWeight: 700, color: "#D95A36", textTransform: "uppercase" }}>{viewProduct.category}</span>}
+                    <h4 style={{ margin: "2px 0 4px", fontSize: "15px", fontWeight: 700, color: "#1A1A1A" }}>{viewProduct.name}</h4>
+                    <p style={{ margin: "0 0 8px", fontSize: "14px", fontWeight: 700, color: "#D95A36" }}>{viewProduct.price}</p>
+                    {viewProduct.description && <p style={{ margin: "0 0 8px", fontSize: "12px", color: "#555", lineHeight: 1.45 }}>{viewProduct.description}</p>}
+                    {viewProduct.location && <p style={{ margin: "0 0 4px", fontSize: "11px", color: "#666" }}>📍 {viewProduct.location}</p>}
+                    {viewProduct.stock != null && <p style={{ margin: 0, fontSize: "11px", color: "#666" }}>Stok saat dikirim: {viewProduct.stock}</p>}
+                    <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", marginTop: "14px" }}>
+                      <button type="button" onClick={() => setViewProduct(null)} style={{ padding: "7px 14px", borderRadius: "999px", border: "1px solid #E5E5E5", backgroundColor: "#FFF", color: "#555", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}>Tutup</button>
+                      {isSeller && (
+                        <Link href="/penjual/kelola-produk" onClick={ui.handleClose} style={{ padding: "7px 14px", borderRadius: "999px", backgroundColor: "#D95A36", color: "#FFF", fontSize: "12px", fontWeight: 600, textDecoration: "none" }}>
+                          Buka Kelola Produk
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <ChatPopoverOverlays
               previewImageMsg={ui.previewImageMsg} closePreviewImage={ui.closePreviewImage}
               viewingOnceMsg={ui.viewingOnceMsg} closeViewingOnce={ui.closeViewingOnce}
@@ -341,6 +390,25 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
               </div>
             )}
             <input ref={ui.fileInputRef} type="file" accept="image/*" onChange={ui.handleImageUpload} disabled={isCurrentChatBlocked} style={{ display: "none" }} />
+
+            {ui.offeredProduct && (
+              <div style={{ padding: "10px 14px", borderTop: "1px solid #FED7AA", backgroundColor: "#FFF8F6", flexShrink: 0 }}>
+                <p style={{ margin: "0 0 8px", fontSize: "11px", fontWeight: 700, color: "#9A3412" }}>Kirim produk ini ke penjual?</p>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  {ui.offeredProduct.image ? (
+                    <img src={ui.offeredProduct.image} alt={ui.offeredProduct.name} style={{ width: "42px", height: "42px", borderRadius: "8px", objectFit: "cover", flexShrink: 0 }} />
+                  ) : (
+                    <span style={{ width: "42px", height: "42px", borderRadius: "8px", backgroundColor: "#FFF3ED", display: "grid", placeItems: "center", flexShrink: 0 }}><Package size={18} color="#D95A36" /></span>
+                  )}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <p style={{ margin: 0, fontSize: "12px", fontWeight: 700, color: "#1A1A1A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{ui.offeredProduct.name}</p>
+                    <p style={{ margin: 0, fontSize: "11px", color: "#666" }}>{ui.offeredProduct.price}</p>
+                  </div>
+                  <button type="button" onClick={ui.sendPendingProduct} style={{ padding: "6px 12px", borderRadius: "999px", border: "none", backgroundColor: "#D95A36", color: "#FFF", fontSize: "11px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>Kirim produk ini</button>
+                  <button type="button" onClick={ui.dismissPendingProduct} style={{ padding: "6px 10px", borderRadius: "999px", border: "1px solid #E5E5E5", backgroundColor: "#FFF", color: "#555", fontSize: "11px", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>Tidak usah</button>
+                </div>
+              </div>
+            )}
 
             {blockedByMe ? (
               <div style={{ padding: "10px 14px", borderTop: "1px solid #FECACA", backgroundColor: "#FEF2F2", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexShrink: 0 }}>

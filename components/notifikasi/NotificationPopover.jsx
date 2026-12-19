@@ -5,11 +5,13 @@ import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useNotification } from "@/app/context/notification";
 import NotificationList from "@/components/notifikasi/NotificationList";
+import { useAuth } from "@/lib/auth";
 
 export default function NotificationPopover({ isOpen, onClose, role: explicitRole }) {
   const [activeTab, setActiveTab] = useState("semua");
   const pathname = usePathname();
   const { notifications, markAllAsReadByRole, handleNotificationClick } = useNotification();
+  const { user } = useAuth();
 
   const resolvedRole =
     explicitRole || (pathname?.startsWith("/penjual") ? "seller" : "buyer");
@@ -27,11 +29,14 @@ export default function NotificationPopover({ isOpen, onClose, role: explicitRol
 
   if (!isOpen) return null;
 
-  const roleNotifications = notifications.filter((item) =>
-    isSeller
+  const myEmail = String(user?.email || "").toLowerCase();
+  const roleNotifications = notifications.filter((item) => {
+    if (item.ownerEmail && item.ownerEmail !== myEmail) return false;
+    if (item.role === "semua") return true;
+    return isSeller
       ? item.role === "penjual" || item.role === "seller"
-      : item.role === "pembeli" || item.role === "buyer" || !item.role
-  );
+      : item.role === "pembeli" || item.role === "buyer" || !item.role;
+  });
   const unreadCount = roleNotifications.filter((item) => item.unread).length;
   const markReadRole = isSeller ? "penjual" : "pembeli";
 
