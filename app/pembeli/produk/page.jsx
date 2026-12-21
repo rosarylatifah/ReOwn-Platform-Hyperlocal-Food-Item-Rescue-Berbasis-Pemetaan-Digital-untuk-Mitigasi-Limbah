@@ -13,6 +13,7 @@ import ReportModal from '@/components/pembeli/ReportModal';
 import { useCart } from '@/app/pembeli/context/cart';
 import { fraunces } from '@/lib/fonts';
 import dynamic from 'next/dynamic';
+import Dropdown from '@/components/ui/Dropdown';
 
 const chipBase =
   "shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-5 py-2.5 text-[13px] font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]";
@@ -256,21 +257,13 @@ export default function BuyerProducts() {
             })}
           </div>
 
-          <div className="md:hidden">
-            <UrgencyDropdown value={selectedUrgency} onChange={setSelectedUrgency} />
-          </div>
-
-          <select
+          <Dropdown
             value={selectedUrgency}
-            onChange={(e) => setSelectedUrgency(e.target.value)}
-            aria-label="Filter urgensi"
-            className="hidden cursor-pointer rounded-full border-[1.5px] border-stone-200 bg-white px-5 py-2.5 text-[13px] font-semibold text-stone-900 outline-none transition-all duration-200 hover:border-[#D85834] focus:border-[#D85834] md:block"
-          >
-            <option value="Semua">Urgensi: Semua</option>
-            <option value="Mendesak">Mendesak</option>
-            <option value="Segera">Segera</option>
-            <option value="Normal">Normal</option>
-          </select>
+            onChange={setSelectedUrgency}
+            label="Filter urgensi"
+            options={urgencyOptions}
+            className="w-full md:w-auto"
+          />
         </div>
       </section>
 

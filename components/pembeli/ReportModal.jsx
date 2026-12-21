@@ -4,6 +4,7 @@ import React from 'react';
 import { createPortal } from 'react-dom'; // BARU
 import { AlertCircle, X, Send, Upload } from 'lucide-react';
 import { useReportModal } from '@/app/pembeli/hooks/useReportModal';
+import Dropdown from '@/components/ui/Dropdown';
 
 export default function ReportModal({ product, order, onClose }) {
   const {
@@ -90,35 +91,33 @@ export default function ReportModal({ product, order, onClose }) {
             Alasan Pelaporan Masalah <span style={{ color: '#DC2626' }}>*</span>
           </label>
 
-          <select 
-            value={reportReason} 
-            onChange={(e) => setReportReason(e.target.value)}
-            className="custom-input"
-            style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #DDD', fontSize: '13px', marginBottom: '14px', outline: 'none' }}
-          >
-            <option value="">-- Pilih Alasan Pelaporan --</option>
-            
-            {/* OPSI JIKA LAPORAN TRANSAKSI */}
-            {isOrderReport ? (
-              <>
-                <option value="Makanan Basi / Rusak / Tidak Layak Konsumsi">Makanan Basi / Rusak / Tidak Layak Konsumsi</option>
-                <option value="Pesanan Tidak Diterima / Toko Tutup">Pesanan Tidak Diterima / Toko Tutup saat Diambil</option>
-                <option value="Porsi / Barang Tidak Sesuai Deskripsi">Porsi / Barang Tidak Sesuai Deskripsi</option>
-                <option value="Penjual Tidak Responsif / Sikap Buruk">Penjual Tidak Responsif / Sikap Buruk</option>
-                <option value="Masalah Pembayaran / Diskon Tidak Terpotong">Masalah Pembayaran / Diskon Tidak Terpotong</option>
-                <option value="Lainnya">Lainnya</option>
-              </>
-            ) : (
-              /* OPSI JIKA LAPORAN PRODUK KATALOG */
-              <>
-                <option value="Gambar Tidak Sesuai / Palsu">Gambar Tidak Sesuai / Palsu</option>
-                <option value="Makanan Basi / Rusak Parah">Makanan Basi / Rusak Parah</option>
-                <option value="Penipuan Harga / Diskon Palsu">Penipuan Harga / Diskon Palsu</option>
-                <option value="Melanggar Kebijakan ReOwn">Melanggar Kebijakan ReOwn</option>
-                <option value="Lainnya">Lainnya</option>
-              </>
-            )}
-          </select>
+          <div style={{ marginBottom: '14px' }}>
+            <Dropdown
+              variant="field"
+              value={reportReason}
+              onChange={setReportReason}
+              label="Alasan pelaporan"
+              placeholder="-- Pilih Alasan Pelaporan --"
+              options={
+                isOrderReport
+                  ? [
+                      'Makanan Basi / Rusak / Tidak Layak Konsumsi',
+                      'Pesanan Tidak Diterima / Toko Tutup',
+                      'Porsi / Barang Tidak Sesuai Deskripsi',
+                      'Penjual Tidak Responsif / Sikap Buruk',
+                      'Masalah Pembayaran / Diskon Tidak Terpotong',
+                      'Lainnya',
+                    ].map((v) => ({ value: v, label: v }))
+                  : [
+                      'Gambar Tidak Sesuai / Palsu',
+                      'Makanan Basi / Rusak Parah',
+                      'Penipuan Harga / Diskon Palsu',
+                      'Melanggar Kebijakan ReOwn',
+                      'Lainnya',
+                    ].map((v) => ({ value: v, label: v }))
+              }
+            />
+          </div>
 
           {/* Detail Tambahan */}
           <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', marginBottom: '6px' }}>

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { MapPin, Clock, EyeOff, Download, AlertTriangle, Flag, Ban, Unlock } from "lucide-react";
+import Dropdown from "@/components/ui/Dropdown";
 
 export default function ChatPopoverOverlays({
   previewImageMsg,
@@ -120,25 +121,21 @@ export default function ChatPopoverOverlays({
             <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "#444", marginBottom: "4px" }}>
               Alasan
             </label>
-            <select
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              style={{
-                width: "100%",
-                boxSizing: "border-box",
-                padding: "7px 10px",
-                borderRadius: "10px",
-                border: "1px solid #D1D5DB",
-                fontSize: "12px",
-                marginBottom: "10px",
-                backgroundColor: "#FFF",
-              }}
-            >
-              <option value="Konten / perilaku tidak pantas">Konten / perilaku tidak pantas</option>
-              <option value="Spam atau penipuan">Spam atau penipuan</option>
-              <option value="Pelanggaran aturan transaksi">Pelanggaran aturan transaksi</option>
-              <option value="Lainnya">Lainnya</option>
-            </select>
+            <div style={{ marginBottom: "10px" }}>
+              <Dropdown
+                variant="field"
+                size="sm"
+                value={reason}
+                onChange={setReason}
+                label="Alasan report"
+                options={[
+                  "Konten / perilaku tidak pantas",
+                  "Spam atau penipuan",
+                  "Pelanggaran aturan transaksi",
+                  "Lainnya",
+                ].map((v) => ({ value: v, label: v }))}
+              />
+            </div>
 
             <label style={{ display: "block", fontSize: "11px", fontWeight: "600", color: "#444", marginBottom: "4px" }}>
               Catatan tambahan (opsional)

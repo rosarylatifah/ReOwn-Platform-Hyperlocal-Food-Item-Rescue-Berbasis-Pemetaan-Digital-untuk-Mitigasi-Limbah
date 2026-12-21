@@ -6,6 +6,7 @@ import { fraunces } from '@/lib/fonts';
 import { compressImage } from '@/lib/productHelper';
 import { validateExpiry } from '@/lib/pembeli/productExpiry';
 import dynamic from 'next/dynamic';
+import Dropdown from '@/components/ui/Dropdown';
 
 const LocationPicker = dynamic(() => import('@/components/penjual/LocationPicker'), {
   ssr: false,
@@ -80,25 +81,23 @@ export default function ProductModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Kategori</label>
-              <select
+              <Dropdown
+                variant="field"
                 value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className={fieldClass}
-              >
-                <option value="Makanan">Makanan</option>
-                <option value="Barang">Barang</option>
-              </select>
+                onChange={(v) => setFormData({ ...formData, category: v })}
+                label="Kategori"
+                options={[{ value: 'Makanan', label: 'Makanan' }, { value: 'Barang', label: 'Barang' }]}
+              />
             </div>
             <div>
               <label className={labelClass}>Status Produk</label>
-              <select
+              <Dropdown
+                variant="field"
                 value={formData.status || 'Aktif'}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className={fieldClass}
-              >
-                <option value="Aktif">Aktif</option>
-                <option value="Nonaktif">Nonaktif</option>
-              </select>
+                onChange={(v) => setFormData({ ...formData, status: v })}
+                label="Status produk"
+                options={[{ value: 'Aktif', label: 'Aktif' }, { value: 'Nonaktif', label: 'Nonaktif' }]}
+              />
             </div>
           </div>
 
@@ -145,15 +144,17 @@ export default function ProductModal({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelClass}>Urgensi</label>
-                <select
+                <Dropdown
+                  variant="field"
                   value={formData.urgency}
-                  onChange={(e) => setFormData({ ...formData, urgency: e.target.value })}
-                  className={fieldClass}
-                >
-                  <option value="Normal">Normal</option>
-                  <option value="Segera">Segera</option>
-                  <option value="Mendesak">Mendesak</option>
-                </select>
+                  onChange={(v) => setFormData({ ...formData, urgency: v })}
+                  label="Urgensi"
+                  options={[
+                    { value: 'Normal', label: 'Normal' },
+                    { value: 'Segera', label: 'Segera' },
+                    { value: 'Mendesak', label: 'Mendesak' },
+                  ]}
+                />
               </div>
               <div>
                 <label className={labelClass}>Stok</label>

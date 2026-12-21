@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Modal from "./Modal";
+import Dropdown from "@/components/ui/Dropdown";
 
 /**
  * Dialog konfirmasi serba guna. Dipakai untuk: keluar, turunkan produk, pulihkan,
@@ -42,12 +43,14 @@ export default function ActionDialog({
       {description && <p className="adm-muted adm-gap">{description}</p>}
       {options && (
         <div className="adm-field">
-          <label htmlFor="adm-opt">{optionLabel ?? "Pilihan"}</label>
-          <select id="adm-opt" value={value} onChange={(e) => setValue(e.target.value)}>
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+          <label>{optionLabel ?? "Pilihan"}</label>
+          <Dropdown
+            variant="field"
+            value={value}
+            onChange={setValue}
+            options={options}
+            label={optionLabel ?? "Pilihan"}
+          />
         </div>
       )}
       {noteLabel && (

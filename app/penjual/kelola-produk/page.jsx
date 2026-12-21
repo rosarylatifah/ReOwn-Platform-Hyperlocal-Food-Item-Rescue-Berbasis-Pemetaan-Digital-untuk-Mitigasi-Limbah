@@ -23,6 +23,7 @@ import { useNotification } from '@/app/context/notification';
 import { PRODUCTS_UPDATED_EVENT } from '@/lib/productHelper';
 import ProductAppealModal from '@/components/penjual/ProductAppealModal';
 import { useProductAppeals } from '@/lib/penjual/productAppeals';
+import Dropdown from '@/components/ui/Dropdown';
 
 const URGENCY_RANK = {
   mendesak: 0,
@@ -248,60 +249,39 @@ export default function SellerProductsPage() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2 self-end">
-            <div className="relative inline-flex items-center">
-              <select
-                value={selectedUrgency}
-                onChange={(e) => setSelectedUrgency(e.target.value)}
-                aria-label="Filter urgensi produk"
-                className="cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white py-2.5 pl-3.5 pr-9 text-xs font-semibold text-stone-800 shadow-sm outline-none transition-colors hover:border-[#FF7A1A] focus:border-[#FF7A1A]"
-              >
-                <option value="all">Semua Urgensi</option>
-                <option value="Mendesak">Mendesak</option>
-                <option value="Segera">Segera</option>
-                <option value="Normal">Normal</option>
-              </select>
-              <ChevronDown
-                size={14}
-                className="pointer-events-none absolute right-3 text-stone-500"
-              />
-            </div>
-
-            <div className="relative inline-flex items-center">
-              <select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                aria-label="Filter jenis status produk"
-                className="cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white py-2.5 pl-3.5 pr-9 text-xs font-semibold text-stone-800 shadow-sm outline-none transition-colors hover:border-[#FF7A1A] focus:border-[#FF7A1A]"
-              >
-                <option value="all">Semua Status</option>
-                <option value="active">Aktif</option>
-                <option value="inactive">Dinonaktifkan</option>
-                <option value="admin_takedown">Takedown Admin</option>
-                <option value="expired_takedown">Takedown Kadaluarsa</option>
-              </select>
-              <ChevronDown
-                size={14}
-                className="pointer-events-none absolute right-3 text-stone-500"
-              />
-            </div>
-
-            <div className="relative inline-flex items-center">
-              <select
-                value={selectedCategory}
-                onChange={handleCategoryChange}
-                aria-label="Filter kategori produk"
-                className="cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white py-2.5 pl-3.5 pr-9 text-xs font-semibold text-stone-800 shadow-sm outline-none transition-colors hover:border-[#FF7A1A] focus:border-[#FF7A1A]"
-              >
-                <option value="all">Semua Kategori</option>
-                <option value="Makanan">Makanan</option>
-                <option value="Barang">Barang</option>
-              </select>
-              <ChevronDown
-                size={14}
-                className="pointer-events-none absolute right-3 text-stone-500"
-              />
-            </div>
-
+            <Dropdown
+              value={selectedUrgency}
+              onChange={setSelectedUrgency}
+              label="Filter urgensi produk"
+              options={[
+                { value: 'all', label: 'Semua Urgensi' },
+                { value: 'Normal', label: 'Normal' },
+                { value: 'Segera', label: 'Segera' },
+                { value: 'Mendesak', label: 'Mendesak' },
+              ]}
+            />
+            <Dropdown
+              value={selectedStatus}
+              onChange={setSelectedStatus}
+              label="Filter jenis status produk"
+              options={[
+                { value: 'all', label: 'Semua Status' },
+                { value: 'active', label: 'Aktif' },
+                { value: 'inactive', label: 'Dinonaktifkan' },
+                { value: 'admin_takedown', label: 'Takedown Admin' },
+                { value: 'expired_takedown', label: 'Takedown Kadaluarsa' },
+              ]}
+            />
+            <Dropdown
+              value={selectedCategory}
+              onChange={(v) => handleCategoryChange({ target: { value: v } })}
+              label="Filter kategori produk"
+              options={[
+                { value: 'all', label: 'Semua Kategori' },
+                { value: 'Makanan', label: 'Makanan' },
+                { value: 'Barang', label: 'Barang' },
+              ]}
+            />
             <button
               type="button"
               onClick={handleOpenAddModal}

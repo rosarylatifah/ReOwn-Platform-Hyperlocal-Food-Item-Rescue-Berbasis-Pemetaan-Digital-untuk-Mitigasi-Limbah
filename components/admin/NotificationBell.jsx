@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { Bell, Clock, Flag, MessageSquare, Package, UserPlus, X } from "lucide-react";
 import { fmtDateTime } from "@/lib/admin/format";
 import { useAdmin } from "@/lib/admin/store";
 import { KIND_LABEL, useMessages } from "@/lib/contact";
 
 const READ_KEY = "reown:admin-notif-read:v1";
 const DAY = 86_400_000;
-const KEEP_READ_DAYS = 30; // yang sudah dibaca disembunyikan setelah 30 hari
+const KEEP_READ_DAYS = 30;
 
 const CATS = [
   { id: "semua", label: "Semua" },
@@ -17,18 +19,24 @@ const CATS = [
   { id: "produk", label: "Produk" },
   { id: "pengguna", label: "Pengguna" },
 ];
-const CAT_LABEL = Object.fromEntries(CATS.map((c) => [c.id, c.label]));
 
 const STATUS = [
   { id: "semua", label: "Semua" },
-  { id: "belum", label: "Belum dibaca" },
-  { id: "sudah", label: "Sudah dibaca" },
+  { id: "belum", label: "Belum Dibaca" },
+  { id: "sudah", label: "Sudah Dibaca" },
 ];
 
 const EMPTY = {
   semua: "Belum ada notifikasi.",
   belum: "Semua sudah dibaca.",
   sudah: "Belum ada notifikasi yang dibaca.",
+};
+
+const CAT_STYLE = {
+  laporan: { Icon: Flag, bg: "#FEE2E2", color: "#DC2626" },
+  pesan: { Icon: MessageSquare, bg: "#EBF8FF", color: "#2563EB" },
+  produk: { Icon: Package, bg: "#FFF3ED", color: "#D95A36" },
+  pengguna: { Icon: UserPlus, bg: "#DCFCE7", color: "#16A34A" },
 };
 
 // Aktivitas lama tanpa field category ditebak dari isinya
@@ -55,16 +63,29 @@ function timeAgo(iso, now) {
   return `${fmtDateTime(iso)} WIB`;
 }
 
-const pill = (on, small) => ({
-  fontSize: small ? "11px" : "12px",
+const startOfDay = (ts) => {
+  const d = new Date(ts);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+function dateLabel(iso, now) {
+  const diff = Math.round((startOfDay(now) - startOfDay(new Date(iso).getTime())) / DAY);
+  if (diff <= 0) return "Hari Ini";
+  if (diff === 1) return "Kemarin";
+  return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+}
+
+const tabStyle = (active, small) => ({
+  padding: small ? "5px 12px" : "6px 14px",
+  borderRadius: "20px",
+  border: active ? "1px solid rgba(217, 90, 54, 0.3)" : "1px solid transparent",
+  fontSize: "12px",
   fontWeight: 600,
-  padding: small ? "3px 9px" : "5px 10px",
-  borderRadius: "999px",
   cursor: "pointer",
   whiteSpace: "nowrap",
-  border: on ? "1px solid #D95A36" : "1px solid #E5E5E5",
-  background: on ? "#FFF3ED" : "#fff",
-  color: on ? "#D95A36" : "#555",
+  flexShrink: 0,
+  backgroundColor: active ? "#FFF3ED" : "#F5F5F5",
+  color: active ? "#D95A36" : "#666",
 });
 
 export default function NotificationBell() {
@@ -72,13 +93,14 @@ export default function NotificationBell() {
   const { activities } = useAdmin();
   const { messages } = useMessages();
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [cat, setCat] = useState("semua");
   const [status, setStatus] = useState("semua");
   const [readIds, setReadIds] = useState([]);
   const [now, setNow] = useState(() => Date.now());
-  const box = useRef(null);
 
   useEffect(() => {
+    setMounted(true);
     setReadIds(loadRead());
     const onStorage = (e) => {
       if (e.key === READ_KEY) setReadIds(loadRead());
@@ -91,6 +113,19 @@ export default function NotificationBell() {
     };
   }, []);
 
+  // Kunci scroll halaman dan tutup dengan Esc saat panel terbuka
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   const persist = (ids) => {
     const next = Array.from(new Set(ids));
     setReadIds(next);
@@ -99,7 +134,6 @@ export default function NotificationBell() {
     } catch {}
   };
 
-  // Sumber: aktivitas pengguna (laporan, banding, produk, akun baru) + pesan dari halaman Hubungi
   const items = useMemo(() => {
     const read = new Set(readIds);
     const fromActivities = activities
@@ -112,7 +146,7 @@ export default function NotificationBell() {
       actor: m.userName,
       at: m.createdAt,
       href: "/admin/pesan",
-      seen: m.status !== "baru", // sudah dibuka di halaman Pesan Masuk
+      seen: m.status !== "baru",
     }));
     return [...fromActivities, ...fromMessages]
       .map((n) => ({ ...n, unread: !n.seen && !read.has(n.id) }))
@@ -122,7 +156,6 @@ export default function NotificationBell() {
 
   const unreadCount = items.filter((n) => n.unread).length;
   const unreadBy = (id) => items.filter((n) => n.unread && (id === "semua" || n.cat === id)).length;
-
   const inCat = items.filter((n) => cat === "semua" || n.cat === cat);
   const shown = inCat.filter((n) => (status === "belum" ? n.unread : status === "sudah" ? !n.unread : true));
 
@@ -134,60 +167,66 @@ export default function NotificationBell() {
     if (n.href) router.push(n.href);
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e) => {
-      if (box.current && !box.current.contains(e.target)) setOpen(false);
-    };
-    const onKey = (e) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div className="adm-bell-wrap" ref={box} style={{ position: "relative" }}>
-      <button
-        type="button"
-        className="adm-bell"
-        aria-label={`Notifikasi, ${unreadCount} belum dibaca`}
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        style={{ position: "relative", cursor: "pointer", background: "none", border: "none" }}
+  const panel = (
+    <>
+      <div
+        onClick={() => setOpen(false)}
+        style={{
+          position: "fixed", inset: 0, zIndex: 998,
+          backgroundColor: "rgba(0,0,0,0.25)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)",
+        }}
+      />
+      <div
+        role="dialog"
+        aria-label="Notifikasi"
+        className="reown-admin-notif"
+        style={{
+          position: "fixed", top: "80px", right: "24px", width: "420px", maxWidth: "calc(100vw - 24px)",
+          height: "560px", maxHeight: "calc(100dvh - 100px)", backgroundColor: "#FFFFFF", borderRadius: "20px",
+          boxShadow: "0 20px 40px rgba(0,0,0,0.18), 0 4px 12px rgba(217,90,54,0.08)",
+          border: "1px solid rgba(217,90,54,0.12)", zIndex: 999, display: "flex", flexDirection: "column", overflow: "hidden",
+        }}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-          <path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" />
-        </svg>
-        {unreadCount > 0 && <span className="adm-bell-dot">{unreadCount}</span>}
-      </button>
+        <style jsx global>{`
+          @media (max-width: 640px) {
+            .reown-admin-notif {
+              top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+              width: 100vw !important; max-width: 100vw !important; height: 100dvh !important; max-height: 100dvh !important;
+              border-radius: 0 !important;
+            }
+          }
+        `}</style>
 
-      {open && (
-        <div
-          className="adm-notif"
-          role="dialog"
-          aria-label="Notifikasi"
-          style={{ position: "absolute", right: 0, top: "40px", width: "440px", maxWidth: "92vw", background: "#fff", borderRadius: "12px", boxShadow: "0 10px 25px rgba(0,0,0,0.1)", zIndex: 999, padding: "14px" }}
-        >
-          <div role="tablist" aria-label="Kategori notifikasi" style={{ display: "flex", flexWrap: "wrap", gap: "6px", paddingBottom: "10px", marginBottom: "10px", borderBottom: "1px solid #EDEDED" }}>
+        <div style={{ padding: "18px 20px 14px", borderBottom: "1px solid #F0F0F0", display: "flex", flexDirection: "column", gap: "12px", flexShrink: 0 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <h3 style={{ fontFamily: "var(--adm-display, Fraunces, serif)", fontSize: "20px", fontWeight: 700, color: "#1A1A1A", margin: 0 }}>
+              Notifikasi
+            </h3>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Tutup"
+              style={{ border: "none", backgroundColor: "#F5F5F5", borderRadius: "50%", width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#666" }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
             {CATS.map((c) => {
               const n = unreadBy(c.id);
               return (
-                <button key={c.id} type="button" role="tab" aria-selected={cat === c.id} onClick={() => setCat(c.id)} style={pill(cat === c.id)}>
-                  {c.label}
-                  {n > 0 ? ` (${n})` : ""}
+                <button key={c.id} type="button" onClick={() => setCat(c.id)} style={tabStyle(cat === c.id)}>
+                  {c.label}{n > 0 ? ` (${n})` : ""}
                 </button>
               );
             })}
           </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-          <div role="group" aria-label="Status baca" style={{ display: "flex", gap: "5px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+            <div style={{ display: "flex", gap: "6px" }}>
               {STATUS.map((s) => (
-                <button key={s.id} type="button" aria-pressed={status === s.id} onClick={() => setStatus(s.id)} style={pill(status === s.id, true)}>
+                <button key={s.id} type="button" onClick={() => setStatus(s.id)} style={tabStyle(status === s.id, true)}>
                   {s.label}
                 </button>
               ))}
@@ -196,52 +235,86 @@ export default function NotificationBell() {
               <button
                 type="button"
                 onClick={markAll}
-                style={{ fontSize: "11px", color: "#D95A36", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}
+                style={{ border: "none", background: "none", color: "#D95A36", fontSize: "11px", fontWeight: 600, cursor: "pointer", padding: 0, whiteSpace: "nowrap" }}
               >
                 Tandai dibaca
               </button>
             )}
           </div>
+        </div>
 
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column" }}>
           {shown.length === 0 ? (
-            <p className="adm-notif-empty" style={{ textAlign: "center", color: "#888", fontSize: "13px", padding: "20px 0" }}>
-              {EMPTY[status]}
-            </p>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "320px", overflowY: "auto" }}>
-              {shown.map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => openItem(n)}
-                  className="adm-notif-item"
-                  style={{
-                    textAlign: "left",
-                    width: "100%",
-                    padding: "10px",
-                    borderRadius: "8px",
-                    background: n.unread ? "#FFF8F6" : "#FFFFFF",
-                    border: "none",
-                    borderBottom: "1px solid #F0F0F0",
-                    cursor: "pointer",
-                  }}
-                >
-                  <p style={{ margin: "0 0 4px 0", fontSize: "13px", fontWeight: n.unread ? 700 : 500, color: "#1A1A1A" }}>
-                    {n.unread && (
-                      <span aria-hidden style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: "#D95A36", marginRight: 6 }} />
-                    )}
-                    {n.text}
-                  </p>
-                  <small style={{ fontSize: "11px", color: "#888" }}>
-                    {cat === "semua" && <b style={{ color: "#D95A36", fontWeight: 600 }}>{CAT_LABEL[n.cat]} · </b>}
-                    @{n.actor} · {timeAgo(n.at, now)}
-                  </small>
-                </button>
-              ))}
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", textAlign: "center", minHeight: "200px" }}>
+              <Clock size={36} color="#CCC" style={{ marginBottom: "8px" }} />
+              <p style={{ margin: 0, fontSize: "13px", fontWeight: 600, color: "#1A1A1A" }}>{EMPTY[status]}</p>
+              <p style={{ fontSize: "11px", color: "#666", margin: "4px 0 0" }}>
+                Laporan, banding, pesan, dan perubahan produk terbaru akan muncul di sini.
+              </p>
             </div>
+          ) : (
+            (() => {
+              let last = null;
+              return shown.map((n) => {
+                const label = dateLabel(n.at, now);
+                const header = label !== last;
+                last = label;
+                const { Icon, bg, color } = CAT_STYLE[n.cat] ?? CAT_STYLE.produk;
+                return (
+                  <div key={n.id}>
+                    {header && (
+                      <div style={{ padding: "8px 20px 4px", fontSize: "10px", fontWeight: "bold", color: "#999", backgroundColor: "#FAFAFA", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                        {label}
+                      </div>
+                    )}
+                    <div
+                      onClick={() => openItem(n)}
+                      style={{ padding: "12px 20px", display: "flex", alignItems: "flex-start", gap: "12px", cursor: "pointer", backgroundColor: n.unread ? "#FFF8F6" : "#FFFFFF", borderBottom: "1px solid #F7F7F7", transition: "background-color 0.2s ease", boxSizing: "border-box" }}
+                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#FFF0EB")}
+                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = n.unread ? "#FFF8F6" : "#FFFFFF")}
+                    >
+                      <div style={{ backgroundColor: bg, color, padding: "10px", borderRadius: "12px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                        <Icon size={18} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p style={{ margin: "0 0 3px", fontSize: "13px", fontWeight: n.unread ? 700 : 600, color: "#1A1A1A", lineHeight: 1.4 }}>
+                          {n.text}
+                        </p>
+                        <p style={{ margin: 0, fontSize: "11px", color: "#888" }}>
+                          @{n.actor} · {timeAgo(n.at, now)}
+                        </p>
+                      </div>
+                      {n.unread && (
+                        <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#D95A36", marginTop: "6px", flexShrink: 0 }} />
+                      )}
+                    </div>
+                  </div>
+                );
+              });
+            })()
           )}
         </div>
-      )}
+
+        <div style={{ padding: "10px 20px", borderTop: "1px solid #F0F0F0", backgroundColor: "#FAFAFA", textAlign: "center", flexShrink: 0 }}>
+          <span style={{ fontSize: "11px", color: "#888" }}>Laporan, banding, pesan, dan aktivitas produk terbaru</span>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="adm-bell-wrap">
+      <button
+        type="button"
+        className="adm-bell"
+        aria-label={`Notifikasi, ${unreadCount} belum dibaca`}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Bell size={20} />
+        {unreadCount > 0 && <span className="adm-bell-dot">{unreadCount}</span>}
+      </button>
+      {open && mounted && createPortal(panel, document.body)}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import Dropdown from "@/components/ui/Dropdown";
 
 /** Baris alat di atas tabel (pencarian, filter). */
 export function Toolbar({ children }) {
@@ -26,20 +27,7 @@ export function SearchInput({ value, onChange, placeholder = "Cari…", label = 
 
 /** Dropdown filter. options: [{ value, label }]. onChange menerima string. */
 export function SelectFilter({ value, onChange, options = [], label = "Filter" }) {
-  return (
-    <select
-      className="adm-tb-select"
-      value={value}
-      aria-label={label}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
+  return <Dropdown value={value} onChange={onChange} options={options} label={label} />;
 }
 
 /** Filter tanggal. value berformat "YYYY-MM-DD". onChange menerima string. */
