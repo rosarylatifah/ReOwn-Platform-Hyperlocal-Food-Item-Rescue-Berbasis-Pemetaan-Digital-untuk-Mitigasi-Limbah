@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { MapPin, Phone, Package, ArrowLeft, Store } from 'lucide-react';
+import { MapPin, Phone, Package, ArrowLeft, Store, Search } from 'lucide-react';
 
 // Import data produk untuk mensimulasikan daftar produk milik toko ini
 import { products } from '@/lib/pembeli/productsData';
@@ -45,12 +45,28 @@ export default function StoreDetailPage() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [reportingProduct, setReportingProduct] = useState(null);
   const [isBackHovered, setIsBackHovered] = useState(false);
+  const [query, setQuery] = useState('');
+  const [cat, setCat] = useState('Semua');
+
+  const visibleProducts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return storeProducts.filter((p) => {
+      const okCat = cat === 'Semua' || String(p.category || '').toLowerCase() === cat.toLowerCase();
+      const okQ = !q || String(p.name || '').toLowerCase().includes(q);
+      return okCat && okQ;
+    });
+  }, [storeProducts, query, cat]);
 
   return (
-    <div style={{ backgroundColor: '#FAF0EC', minHeight: '100vh', margin: 0, paddingTop: '90px', paddingBottom: '60px', fontFamily: 'Inter, sans-serif' }}>
+    <div className="relative overflow-x-clip" style={{ backgroundColor: '#FFF7E9', minHeight: '100vh', margin: 0, paddingTop: '90px', paddingBottom: '60px', fontFamily: 'Inter, sans-serif' }}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(#E4CFB2_1.3px,transparent_1.3px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)]" />
+        <div className="float-slow absolute -left-40 top-24 h-96 w-96 rounded-full bg-[#FFD3AE]/50 blur-3xl" />
+        <div className="float-slow absolute -right-32 top-[60%] h-[28rem] w-[28rem] rounded-full bg-[#CFE3B4]/50 blur-3xl" style={{ animationDelay: '-3s' }} />
+      </div>
       
       {/* TOMBOL KEMBALI */}
-      <div style={{ padding: '0 40px', marginBottom: '16px' }}>
+      <div style={{ padding: '0 40px', marginBottom: '16px', position: 'relative', zIndex: 1 }}>
         <button
           onClick={() => router.back()}
           onMouseEnter={() => setIsBackHovered(true)}
@@ -77,7 +93,7 @@ export default function StoreDetailPage() {
       </div>
 
       {/* CONTAINER UTAMA CARD TOKO */}
-      <div style={{ padding: '0 40px', marginBottom: '35px' }}>
+      <div style={{ padding: '0 40px', marginBottom: '35px', position: 'relative', zIndex: 1 }}>
         <div style={{
           backgroundColor: '#FFF',
           borderRadius: '24px',
@@ -206,36 +222,51 @@ export default function StoreDetailPage() {
       </div>
 
       {/* SECTION DAFTAR PRODUK TOKO TERSEBUT */}
-      <div style={{ padding: '0 40px' }}>
-        <div style={{
-          borderBottom: '1px solid rgba(0,0,0,0.08)',
-          paddingBottom: '12px',
-          marginBottom: '24px'
-        }}>
-          <h2 style={{
-            fontFamily: 'Fraunces, serif',
-            fontSize: '22px',
-            color: '#1A1A1A',
-            margin: 0,
-            fontWeight: '700'
-          }}>
+      <div style={{ padding: '0 40px', position: 'relative', zIndex: 1 }}>
+        <div style={{ borderBottom: '1px solid rgba(0,0,0,0.08)', paddingBottom: '16px', marginBottom: '24px' }}>
+          <h2 style={{ fontFamily: 'Fraunces, serif', fontSize: '22px', color: '#1A1A1A', margin: '0 0 14px 0', fontWeight: '700' }}>
             Produk Toko
           </h2>
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="relative w-full md:max-w-[360px]">
+              <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-stone-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari produk di toko ini..."
+                className="w-full rounded-full border-[1.5px] border-stone-200 bg-white py-2.5 pl-11 pr-4 text-sm text-stone-900 outline-none transition-all placeholder:text-stone-400 hover:border-[#D85834]/50 focus:border-[#D85834]"
+              />
+            </div>
+            <div className="flex gap-2 overflow-x-auto">
+              {['Semua', 'Makanan', 'Barang'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCat(c)}
+                  aria-pressed={cat === c}
+                  className={`shrink-0 rounded-full border-[1.5px] px-5 py-2 text-[13px] font-semibold transition-all ${
+                    cat === c
+                      ? 'border-[#D85834] bg-[#D85834] text-white'
+                      : 'border-stone-200 bg-white text-stone-900 hover:border-[#D85834] hover:text-[#D85834]'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        {/* GRID PRODUK MENGGUNAKAN ProductCard REUSABLE */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-          gap: '22px'
-        }}>
-          {storeProducts.map((item) => (
+        {/* GRID PRODUK */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '22px' }}>
+          {visibleProducts.map((item) => (
             <ProductCard
               key={item.id}
               item={item}
               isPromo={false}
-              showStoreInfo={false} // 👈 Sembunyikan Nama Toko
-              showLocation={false}  // 👈 Sembunyikan Alamat Toko
+              showStoreInfo={false}
+              showLocation={false}            
               onAddToCart={(prod) => {
                 addToCart(prod, 1);
                 alert(`1x ${prod.name} berhasil ditambahkan ke Keranjang!`);
@@ -245,6 +276,19 @@ export default function StoreDetailPage() {
             />
           ))}
         </div>
+
+        {visibleProducts.length === 0 && (
+          <div className="rounded-[22px] border-2 border-dashed border-[#E4CFB2] bg-white px-5 py-14 text-center">
+            <p className="m-0 text-sm font-semibold text-stone-900">Tidak ada produk yang cocok</p>
+            <button
+              type="button"
+              onClick={() => { setQuery(''); setCat('Semua'); }}
+              className="mt-3 rounded-full border-[1.5px] border-[#D85834] px-4 py-1.5 text-xs font-bold text-[#D85834] hover:bg-[#D85834] hover:text-white"
+            >
+              Reset filter
+            </button>
+          </div>
+        )}
       </div>
 
       {/* MODAL DETAIL PRODUK */}

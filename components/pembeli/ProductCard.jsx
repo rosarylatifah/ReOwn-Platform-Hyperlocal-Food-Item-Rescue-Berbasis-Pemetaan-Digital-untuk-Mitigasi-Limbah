@@ -26,6 +26,7 @@ export default function ProductCard({
   item,
   showStoreInfo = false,
   showLocation = true,
+  plainFont = false,
   activeStorePopover,
   setActiveStorePopover,
   onAddToCart,
@@ -47,7 +48,7 @@ export default function ProductCard({
 
   return (
     <div
-      className={`group relative box-border w-full rounded-2xl border border-stone-100 bg-white shadow-[0_10px_30px_rgba(120,70,30,0.08)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#D85834]/40 hover:shadow-[0_20px_44px_rgba(120,70,30,0.15)] md:rounded-[22px] ${
+            className={`font-[family-name:var(--font-body)] group relative box-border w-full rounded-2xl border border-stone-100 bg-white shadow-[0_10px_30px_rgba(120,70,30,0.08)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#D85834]/40 hover:shadow-[0_20px_44px_rgba(120,70,30,0.15)] md:rounded-[22px] ${
         activeStorePopover === item.id ? 'z-30' : 'z-[1]'
       }`}
     >
@@ -69,7 +70,7 @@ export default function ProductCard({
       <div className="p-2.5 md:p-4">
         {/* NAMA PRODUK */}
         <h4
-          className={`${fraunces.className} line-clamp-2 min-h-[2.5em] text-[13px] font-extrabold leading-tight text-stone-900 transition-colors duration-200 group-hover:text-[#D85834] md:line-clamp-1 md:min-h-0 md:text-base ${
+                    className={`font-[family-name:var(--font-body)] font-bold line-clamp-2 min-h-[2.5em] text-[13px] leading-tight text-stone-900 transition-colors duration-200 group-hover:text-[#D85834] md:line-clamp-1 md:min-h-0 md:text-base ${
             showStoreInfo || showLocation ? 'mb-1' : 'mb-2'
           }`}
         >
@@ -117,14 +118,6 @@ export default function ProductCard({
           </p>
         )}
 
-        {/* STOK */}
-        <p className="mb-2 flex items-center gap-1 text-[10px] font-semibold text-stone-700 md:mb-2.5 md:text-xs">
-          <Package size={12} className="shrink-0 text-[#D85834]" />
-          <span>
-            Tersedia: {item.stock || '1'} {isFood ? 'Porsi' : 'Pcs'}
-          </span>
-        </p>
-
         {/* URGENSI (sama seperti Kelola Produk) */}
         <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl bg-stone-50 px-2.5 py-1.5 ring-1 ring-stone-200/80 md:mb-3">
           <span className="text-[10px] font-bold uppercase tracking-wide text-stone-500">
@@ -146,7 +139,7 @@ export default function ProductCard({
 
         <div className="flex flex-col gap-2 md:gap-2.5">
           <div>
-            <span className={`${fraunces.className} block text-sm font-medium text-[#000000] md:text-base`}>
+            <span className={`${plainFont ? 'text-[15px] font-bold' : `${fraunces.className} text-sm font-medium md:text-base`} block text-[#000000]`}>
               {displayPrice}
             </span>
             {displayOriginalPrice && (
