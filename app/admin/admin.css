@@ -169,28 +169,23 @@
   align-items: center;
   margin-top: auto;
   background: transparent;
+  box-shadow: none;
+  padding: 0;
   color: var(--brand);
   font-weight: 700;
   font-size: 13px;
-  padding: 0;
   transition: color 0.2s ease;
 }
-.adm-stat:hover .adm-stat-cta { background: transparent; color: var(--brand-hover); box-shadow: none; transform: none; text-decoration: underline; }
-
-.adm-stat:hover .adm-stat-cta {
-  background: var(--brand);
-  color: #ffffff;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(200, 72, 31, 0.22);
+.adm-stat:hover .adm-stat-cta,
+.adm-stat-cta:hover {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  color: #2fae5b;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-/* Card highlight: krem hangat, bukan merah */
-.adm-stat--hot { background: #fff4dc; border: 1.5px solid #ecd9ae; }
-.adm-stat--hot .adm-stat-label { color: var(--ink); font-weight: 600; }
-.adm-stat--hot .adm-stat-num { color: var(--brand); }
-.adm-stat--hot .adm-stat-note { color: var(--muted); }
-.adm-stat--hot .adm-stat-cta { background: var(--brand); color: #fff; }
-.adm-stat--hot:hover .adm-stat-cta { background: var(--brand-hover); }
 
 /* ---------- Panel & tabel ---------- */
 .adm-panel { margin-top: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; overflow: hidden; box-shadow: 0 4px 20px rgba(35, 29, 24, 0.04); }
@@ -712,4 +707,17 @@
 .adm-root.adm-portal {
   min-height: 0;
   background: transparent;
+}
+
+/* Daftar produk di detail pengguna: scroll sendiri */
+.adm-prodscroll {
+  max-height: 300px !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+.adm-prodscroll .adm-mini thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 1;
 }

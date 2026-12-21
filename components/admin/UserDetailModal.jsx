@@ -82,6 +82,7 @@ export default function UserDetailModal({ userId, onClose }) {
         {listed.length === 0 ? (
           <p className="adm-muted">Akun ini belum mengunggah produk.</p>
         ) : (
+          <div className="adm-prodscroll">
           <table className="adm-mini">
             <thead>
               <tr>
@@ -94,16 +95,21 @@ export default function UserDetailModal({ userId, onClose }) {
                 const n = reports.filter((r) => r.productId === p.id).length;
                 return (
                   <tr key={p.id}>
-                    <td><ProductCell product={p} /></td>
+                    <td>
+                      <button type="button" className="adm-profile" onClick={() => setProductId(p.id)} aria-label={`Lihat detail ${p.name}`}>
+                        <ProductCell product={p} />
+                      </button>
+                    </td>
                     <td className="adm-nowrap">{fmtPrice(p.price)}</td>
                     <td><StatusChip tone={p.status === "aktif" ? "ok" : "bad"}>{p.status === "aktif" ? "Aktif" : "Diturunkan"}</StatusChip></td>
                     <td className="adm-nowrap">{n > 0 ? `${n} laporan` : "-"}</td>
-                    <td><button type="button" className="adm-btn adm-btn--sm" onClick={() => setProductId(p.id)}>Lihat</button></td>
+                    <td><button type="button" className="adm-act adm-act--ghost" style={{ width: "auto", padding: "0 18px" }} onClick={() => setProductId(p.id)}>Detail</button></td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          </div>
         )}
       </section>
 
