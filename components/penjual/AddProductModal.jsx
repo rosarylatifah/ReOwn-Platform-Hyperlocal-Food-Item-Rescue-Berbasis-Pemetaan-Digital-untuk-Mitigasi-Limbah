@@ -27,6 +27,7 @@ export default function ProductModal({
   onSubmit
 }) {
   const [gpsMsg, setGpsMsg] = useState('');
+  const [uploadMsg, setUploadMsg] = useState('');
 
   if (!isOpen) return null;
 
@@ -284,14 +285,30 @@ export default function ProductModal({
             <input
               type="file"
               accept="image/*"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const dataUrl = await compressImage(file);
-                setFormData({ ...formData, image: dataUrl });
-              }}
+onChange={async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  setUploadMsg('');
+  try {
+    const dataUrl = await compressImage(file);
+    const blob = await (await fetch(dataUrl)).blob();
+    const fd = new FormData();
+    fd.append('file', blob, 'foto.jpg');
+    const res = await fetch('/api/upload', { method: 'POST', body: fd });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setUploadMsg(body.error || 'Gagal mengunggah foto.');
+      return;
+    }
+    setFormData((f) => ({ ...f, image: body.url }));
+  } catch {
+    setUploadMsg('Gagal mengunggah foto.');
+  }
+}}
               className={fieldClass}
             />
+
+            {uploadMsg && <p className={errClass} role="alert">{uploadMsg}</p>}
             {formData.image && (
               <img src={formData.image} alt="Pratinjau" className="mt-2 h-24 w-24 rounded-xl object-cover" />
             )}

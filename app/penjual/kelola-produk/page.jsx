@@ -85,7 +85,7 @@ export default function SellerProductsPage() {
 
     window.addEventListener('focus', onFocusOrVis);
     document.addEventListener('visibilitychange', onFocusOrVis);
-    window.addEventListener('storage', onStorage);
+    window.removeEventListener('storage', onStorage);
     window.addEventListener(PRODUCTS_UPDATED_EVENT, syncClock);
 
     return () => {
@@ -190,11 +190,12 @@ export default function SellerProductsPage() {
     adminTakedownProducts.length > 0 &&
     (selectedStatus === 'all' || selectedStatus === 'admin_takedown');
 
-  const handleSubmitProduct = (e) => {
+  const handleSubmitProduct = async (e) => {
     e.preventDefault();
     const isEditing = Boolean(editingProductId);
-
-    originalHandleSubmit(e);
+  
+    const ok = await originalHandleSubmit(e);
+    if (!ok) return;
 
     if (isEditing) {
       addNotification({
@@ -215,9 +216,9 @@ export default function SellerProductsPage() {
     }
   };
 
-  const handleDelete = (productId) => {
+  const handleDelete = async (productId) => {
     const targetProduct = myProducts.find((p) => p.id === productId);
-    const deleted = originalHandleDelete(productId);
+    const deleted = await originalHandleDelete(productId);
     if (!deleted) return;
 
     addNotification({
