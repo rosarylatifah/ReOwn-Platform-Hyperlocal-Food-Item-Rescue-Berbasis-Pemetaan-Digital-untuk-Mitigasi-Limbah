@@ -176,7 +176,7 @@ export default function ForgotPasswordFlow({ variant = "user" }) {
       return;
     }
     setLoading(true);
-    const res = await verifyCode(email, code);
+    const res = await verifyCode(email, code, variant);
     setLoading(false);
     if (!res.ok) {
       setErrors({ code: res.error });
@@ -189,7 +189,8 @@ export default function ForgotPasswordFlow({ variant = "user" }) {
   const onPassword = async (e) => {
     e.preventDefault();
     const errs = {};
-    if (pw.length < 8) errs.pw = "Kata sandi minimal 8 karakter.";
+    const min = isAdmin ? 12 : 8;
+    if (pw.length < min) errs.pw = `Kata sandi minimal ${min} karakter.`;
     if (confirm !== pw) errs.confirm = "Konfirmasi kata sandi tidak sama.";
     if (Object.keys(errs).length) {
       setErrors(errs);
@@ -298,7 +299,7 @@ export default function ForgotPasswordFlow({ variant = "user" }) {
               value={pw}
               onChange={(e) => { setPw(e.target.value); setErrors({}); }}
               error={errors.pw}
-              placeholder="Minimal 8 karakter"
+              placeholder={`Minimal ${isAdmin ? 12 : 8} karakter`}
               autoComplete="new-password"
             />
             <StrengthMeter password={pw} />
