@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
 import { unitPrice } from "@/lib/pricing";
 import { sweepOrders } from "@/lib/orderSweep";
+import { notify } from "@/lib/notify";
 
 class Reject extends Error {}
 
@@ -57,6 +58,15 @@ export async function POST(req) {
         [code, user.id, p.seller_id, p.id, p.name, p.image, p.category, p.store_name,
          it.qty, price, price * it.qty, it.delivery, p.location]
       );
+await notify(conn, {
+  userId: p.seller_id,
+  role: "penjual",
+  title: "Pesanan Baru Masuk!",
+  message: `${user.nama} mengajukan permintaan rescue untuk ${p.name}.`,
+  type: "order",
+  link: `/penjual/pesanan?tab=Menunggu+Konfirmasi&orderId=${code}`,
+  orderCode: code,
+});
       codes.push(code);
     }
 

@@ -156,13 +156,15 @@ export default function OrderDetailModal({ order, onClose, onCancelOrder }) {
           <div className="flex flex-col gap-2.5">
 
             {/* Gambar Produk */}
-            <div className="h-[136px] w-full shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-amber-100 to-orange-200 ring-1 ring-stone-100">
-              <img
-                src={productImage}
-                alt={productName}
-                className="h-full w-full object-cover"
-              />
-            </div>
+<div className="h-[136px] w-full shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-amber-100 to-orange-200 ring-1 ring-stone-100">
+  {productImage && (
+    <img
+      src={productImage}
+      alt={productName}
+      className="h-full w-full object-cover"
+    />
+  )}
+</div>
 
             {/* Deskripsi Produk */}
             <div className="flex flex-1 flex-col">

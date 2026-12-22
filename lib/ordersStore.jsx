@@ -5,6 +5,8 @@ import { areaOf } from "@/lib/locationPrivacy";
 import { refreshProducts } from "@/lib/productHelper";
 
 const OrdersContext = createContext(null);
+const DEFAULT_IMAGE =
+  "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&q=80&w=400";
 
 const rupiah = (n) => (Number(n) > 0 ? "Rp. " + Number(n).toLocaleString("id-ID") : "Gratis");
 
@@ -28,7 +30,7 @@ const CANCEL_BY = { pembeli: "buyer", penjual: "seller", sistem: "expired" };
 function toView(o) {
   return {
     ...o,
-    name: o.productName,
+    image: o.image || DEFAULT_IMAGE,
     totalPrice: rupiah(o.totalPrice),
     price: rupiah(o.totalPrice),
     statusType: STATUS_TYPE[o.status] || "warning",
