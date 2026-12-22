@@ -476,6 +476,7 @@ export function AuthProvider({
           startSession(session, {
             resetExpiry: true
           });
+          window.dispatchEvent(new Event("reown:auth-changed"));
         }
         return {
           ok: true,
@@ -530,7 +531,9 @@ export function AuthProvider({
   }, []);
 
 const logout = useCallback(() => {
-  fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+fetch("/api/auth/logout", { method: "POST" })
+  .catch(() => {})
+  .finally(() => window.dispatchEvent(new Event("reown:auth-changed")));
   if (user?.email) {
     removeUserSessionRecord(user.email, user.sessionId);
   }

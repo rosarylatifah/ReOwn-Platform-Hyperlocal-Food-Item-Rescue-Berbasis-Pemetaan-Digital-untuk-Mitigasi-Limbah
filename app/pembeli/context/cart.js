@@ -1,79 +1,71 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { useOrders } from '@/lib/ordersStore';
-import { useBuyerProfile } from '@/app/pembeli/context/buyerProfile';
-import { useNotification } from '@/app/context/notification';
-import { areaOf } from '@/lib/locationPrivacy';
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { useOrders } from "@/lib/ordersStore";
+import { getSharedProducts } from "@/lib/productHelper";
 
 const CartContext = createContext();
+const CART_KEY = "reown_cart";
+
+const toPayload = (item) => ({
+  productId: item.id,
+  quantity: item.quantity || 1,
+  deliveryOption: item.deliveryOption,
+});
 
 export function CartProvider({ children }) {
   const [cart, setCart] = useState([]);
-  const { orders, setOrders, addOrder, cancelOrder: cancelOrderInStore, productStocks, setProductStocks } = useOrders();
-  const { buyerProfile } = useBuyerProfile();
-  const { addNotification } = useNotification();
+  const { orders, placeOrders, cancelOrder: cancelOrderInStore } = useOrders();
 
-  const notifySeller = (order) => {
-    addNotification({
-      role: 'penjual',
-      title: 'Pesanan Baru Masuk!',
-      message: `${order.buyerName} mengajukan permintaan rescue untuk ${order.productName}.`,
-      type: 'order',
-      link: '/penjual/pesanan?tab=Menunggu+Konfirmasi'
-    });
-  };
-
-  // Keranjang tetap lokal milik pembeli
   useEffect(() => {
-    const savedCart = localStorage.getItem('reown_cart');
-    if (savedCart) {
-      try { setCart(JSON.parse(savedCart)); } catch (e) { console.error(e); }
+    try {
+      const saved = localStorage.getItem(CART_KEY);
+      if (saved) setCart(JSON.parse(saved));
+    } catch (e) {
+      console.error(e);
     }
   }, []);
 
-  const saveCartToStorage = (newCart) => {
-    setCart(newCart);
-    localStorage.setItem('reown_cart', JSON.stringify(newCart));
-  };
+  const updateCart = (fn) =>
+    setCart((prev) => {
+      const next = fn(prev);
+      try {
+        localStorage.setItem(CART_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
 
+  // Stok terbaru dari database (sudah dikurangi pesanan yang masuk)
   const getProductStock = (product) => {
-    const productId = String(product.id);
-    if (productStocks[productId] !== undefined) return productStocks[productId];
-    return product.stock || 5;
+    const fresh = getSharedProducts().find((p) => String(p.id) === String(product.id));
+    return fresh ? Number(fresh.stock) || 0 : Number(product.stock) || 0;
   };
 
   const addToCart = (product, quantity = 1) => {
     const currentStock = getProductStock(product);
-    const cartItem = cart.find((i) => String(i.id) === String(product.id));
-    const currentQtyInCart = cartItem ? cartItem.quantity : 0;
-
-    if (currentQtyInCart + quantity > currentStock) {
+    const inCart = cart.find((i) => String(i.id) === String(product.id));
+    if ((inCart ? inCart.quantity : 0) + quantity > currentStock) {
       alert(`Maaf, sisa stok toko ini tidak mencukupi! Stok tersedia: ${currentStock}`);
       return false;
     }
-
-    let updatedCart = [...cart];
-    const existingIndex = updatedCart.findIndex((item) => String(item.id) === String(product.id));
-
-    if (existingIndex > -1) {
-      updatedCart[existingIndex] = {
-        ...updatedCart[existingIndex],
-        quantity: updatedCart[existingIndex].quantity + quantity,
-      };
-    } else {
-      const newItem = {
-        ...product,
-        id: product.id || Date.now(),
-        quantity,
-        deliveryOption: product.deliveryOption || 'Ambil di Tempat',
-        price: product.price || product.totalPrice,
-        totalPrice: product.totalPrice || product.price,
-      };
-      updatedCart = [newItem, ...updatedCart];
-    }
-
-    saveCartToStorage(updatedCart);
+    updateCart((prev) => {
+      const i = prev.findIndex((x) => String(x.id) === String(product.id));
+      if (i > -1) {
+        const copy = [...prev];
+        copy[i] = { ...copy[i], quantity: copy[i].quantity + quantity };
+        return copy;
+      }
+      return [
+        {
+          ...product,
+          quantity,
+          deliveryOption: product.deliveryOption || "Ambil di Tempat",
+          price: product.price || product.totalPrice,
+          totalPrice: product.totalPrice || product.price,
+        },
+        ...prev,
+      ];
+    });
     return true;
   };
 
@@ -82,95 +74,45 @@ export function CartProvider({ children }) {
     return item ? item.quantity : 0;
   };
 
-  const updateDeliveryOption = (id, option) => {
-    saveCartToStorage(
-      cart.map((item) => (String(item.id) === String(id) ? { ...item, deliveryOption: option } : item))
+  const updateDeliveryOption = (id, option) =>
+    updateCart((prev) =>
+      prev.map((item) => (String(item.id) === String(id) ? { ...item, deliveryOption: option } : item))
     );
-  };
 
-  const removeFromCart = (id) => {
-    saveCartToStorage(cart.filter((item) => String(item.id) !== String(id)));
-  };
+  const removeFromCart = (id) => updateCart((prev) => prev.filter((item) => String(item.id) !== String(id)));
 
-  // Susun objek pesanan dari item keranjang
-  const buildOrder = (item, seq = 0) => ({
-    id: `REQ-${(Date.now() + seq).toString().slice(-6)}`,
-    productId: item.id,
-    productName: item.name,
-    image: item.image,
-    category: item.category || 'Barang',
-    quantity: item.quantity || 1,
-    totalPrice: item.totalPrice || item.price,
-    deliveryOption: item.deliveryOption,
-    pickupLocation: item.location || item.address || '',
-    storeName: item.store || item.merchant || 'Toko Rescue Batam',
-    buyerName: buyerProfile?.name || 'Pembeli',
-    buyerEmail: buyerProfile?.email || '',
-    storeId: item.storeId ?? null,
-    status: 'Menunggu Konfirmasi',
-    statusType: 'warning',
-    pickupArea: areaOf(item.location || item.address || 'Batam'),
-    createdAtISO: new Date().toISOString(),
-    createdAt: new Date().toLocaleString('id-ID', {
-      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-    }),
-  });
-
-  // KIRIM SATU PERMINTAAN -> masuk ke tab "Konfirmasi Pesanan" penjual
-  const sendRequest = (item, onSendRequestCallback) => {
-    if (!window.confirm(`Kirim permintaan rescue untuk "${item.name}" dengan opsi "${item.deliveryOption}"?`)) return;
-
-    const productId = String(item.id);
-    const newStock = Math.max(0, getProductStock(item) - (item.quantity || 1));
-    setProductStocks({ ...productStocks, [productId]: newStock });
-
+  const sendRequest = async (item, onSent) => {
+    if (!window.confirm(`Kirim permintaan rescue untuk "${item.name}" dengan opsi "${item.deliveryOption}"?`)) {
+      return false;
+    }
+    const res = await placeOrders([toPayload(item)]);
+    if (!res.ok) {
+      alert(res.error);
+      return false;
+    }
     removeFromCart(item.id);
-
-    const newOrder = buildOrder(item);
-    addOrder(newOrder);
-    notifySeller(newOrder);
-    if (onSendRequestCallback) onSendRequestCallback(newOrder);
-    alert(`Permintaan rescue untuk ${item.name} BERHASIL dikirim dan stok toko telah diperbarui!`);
+    if (onSent) onSent(res.orders);
+    alert(`Permintaan rescue untuk ${item.name} berhasil dikirim!`);
+    return true;
   };
 
-  // KIRIM BANYAK SEKALIGUS. Mengembalikan true jika terkirim.
-  const sendRequests = (items, onSendRequestCallback) => {
+  const sendRequests = async (items, onSent) => {
     if (!items || items.length === 0) return false;
     if (!window.confirm(`Kirim ${items.length} permintaan rescue sekaligus?`)) return false;
-
-    const stocks = { ...productStocks };
-    items.forEach((item, idx) => {
-      const order = buildOrder(item, idx);
-      addOrder(order);
-      notifySeller(order);
-      if (onSendRequestCallback) onSendRequestCallback(order);
-
-      const pid = String(item.id);
-      const current = stocks[pid] !== undefined ? stocks[pid] : (item.stock || 5);
-      stocks[pid] = Math.max(0, current - (item.quantity || 1));
-    });
-    setProductStocks(stocks);
-
+    const res = await placeOrders(items.map(toPayload));
+    if (!res.ok) {
+      alert(res.error);
+      return false;
+    }
     const ids = items.map((i) => String(i.id));
-    saveCartToStorage(cart.filter((i) => !ids.includes(String(i.id))));
-
+    updateCart((prev) => prev.filter((i) => !ids.includes(String(i.id))));
+    if (onSent) onSent(res.orders);
     alert(`${items.length} permintaan rescue berhasil dikirim!`);
     return true;
   };
 
-  // Batalkan oleh pembeli: tetap tampil di tab "Pesanan Dibatalkan"
-  const cancelOrder = (orderId) => {
-    const done = cancelOrderInStore(orderId);
-    if (done) {
-      addNotification({
-        role: 'penjual',
-        title: 'Pesanan Dibatalkan Pembeli',
-        message: `Pembeli membatalkan pesanan ${done.productName || 'produk'}.`,
-        type: 'cancel',
-        link: '/penjual/pesanan?tab=Dibatalkan'
-      });
-      alert(`Pesanan ${done.productName || 'produk'} berhasil dibatalkan.`);
-    }
+  const cancelOrder = async (code) => {
+    if (await cancelOrderInStore(code)) alert("Pesanan berhasil dibatalkan.");
   };
 
   const totalCartItems = cart.reduce((sum, item) => sum + (item.quantity || 1), 0);
@@ -180,7 +122,6 @@ export function CartProvider({ children }) {
       value={{
         cart,
         orders,
-        saveOrdersToStorage: setOrders, // dipakai useOrderCompletion
         addToCart,
         updateDeliveryOption,
         removeFromCart,

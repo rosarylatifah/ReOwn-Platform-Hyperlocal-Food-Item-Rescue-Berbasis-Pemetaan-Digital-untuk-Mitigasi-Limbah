@@ -74,21 +74,9 @@ export default function BuyerOrders() {
     };
   }, [orderIdParam, orders.length]);
 
-  const handleCancelOrder = (orderId) => {
-    const target = orders.find((o) => String(o?.id) === String(orderId));
-    cancelOrder(orderId, {
-      cancelledBy: 'buyer',
-      cancelReason: 'Dibatalkan oleh pembeli',
-    });
-
-    addNotification({
-      role: 'penjual',
-      title: 'Pesanan Dibatalkan Pembeli',
-      message: `Pembeli membatalkan pesanan ${target?.productName || target?.name || 'produk'} sebelum dikonfirmasi.`,
-      type: 'cancel',
-      link: '/penjual/pesanan?tab=Menunggu%20Konfirmasi',
-    });
-  };
+const handleCancelOrder = async (orderId) => {
+  await cancelOrder(orderId);
+};
 
   const countOf = (s) => orders.filter((o) => getStatus(o) === s).length;
   const filteredOrders = orders.filter((o) => getStatus(o) === activeFilter);

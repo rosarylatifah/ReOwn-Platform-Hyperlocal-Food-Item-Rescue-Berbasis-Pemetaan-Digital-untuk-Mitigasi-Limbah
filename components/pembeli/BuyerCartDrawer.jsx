@@ -45,9 +45,9 @@ export default function BuyerCartDrawer() {
   const selectedItems = cart.filter((i) => isSelected(i.id));
   const allSelected = cart.length > 0 && selectedItems.length === cart.length;
   const toggleAll = () => setSelected(allSelected ? [] : cart.map((i) => String(i.id)));
-  const sendSelected = () => {
-    if (handleSendSelected(selectedItems)) setSelected([]);
-  };
+const sendSelected = async () => {
+  if (await handleSendSelected(selectedItems)) setSelected([]);
+};
 
   // Ref supaya handler Esc tahu status dialog tanpa memicu ulang efek kunci-scroll
   const confirmOpenRef = useRef(false);

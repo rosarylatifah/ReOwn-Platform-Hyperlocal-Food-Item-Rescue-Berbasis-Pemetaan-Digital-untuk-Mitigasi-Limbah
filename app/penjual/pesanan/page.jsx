@@ -9,8 +9,6 @@ import SellerOrderModal from "@/components/penjual/SellerOrderModal";
 import SectionHeading from "@/components/ui/SectionHeading";
 import { fraunces } from "@/lib/fonts";
 import { useOrders } from "@/lib/ordersStore";
-import { useNotification } from "@/app/context/notification";
-import { useOrderCompletion } from "@/app/pembeli/hooks/useOrderCompletion";
 
 const isFree = (price) => /^(gratis|free)$/i.test(String(price || "").trim());
 
@@ -56,13 +54,10 @@ const toView = (o) => {
 };
 
 export default function SellerOrders() {
-  const { orders, updateOrder, cancelOrder } = useOrders();
-  const { addNotification } = useNotification();
+  const { sellerOrders: orders, orderAction } = useOrders();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const orderIdParam = searchParams.get("orderId");
-
-  useOrderCompletion();
 
   const [activeTab, setActiveTab] = useState("Menunggu Konfirmasi");
   const [detail, setDetail] = useState(null);
@@ -105,64 +100,23 @@ export default function SellerOrders() {
   const countOf = (s) => items.filter((o) => o.status === s).length;
   const visible = items.filter((o) => o.status === activeTab);
 
-  const handleTerima = (item) => {
-    if (confirm(`Terima pesanan "${item.name}" dan lanjutkan ke proses pengiriman/penjemputan?`)) {
-      updateOrder(item.id, {
-        status: "Dalam Proses",
-        statusType: "process",
-        confirmDate: new Date().toISOString(),
-      });
+const handleTerima = async (item) => {
+  if (confirm(`Terima pesanan "${item.name}" dan lanjutkan ke proses pengiriman/penjemputan?`)) {
+    await orderAction(item.id, "terima");
+  }
+};
 
-      addNotification({
-        role: "pembeli",
-        orderId: item.id,
-        title: "Pesanan Diproses!",
-        message: `Penjual telah menerima pesanan ${item.name}. Pesanan kamu sedang disiapkan.`,
-        type: "order",
-        link: `/pembeli/pesanan?tab=proses&orderId=${encodeURIComponent(item.id)}`,
-      });
-    }
-  };
+const handleTolak = async (item) => {
+  if (confirm(`Apakah kamu yakin ingin menolak pesanan "${item.name}"?`)) {
+    await orderAction(item.id, "tolak");
+  }
+};
 
-  const handleTolak = (item) => {
-    if (confirm(`Apakah kamu yakin ingin menolak pesanan "${item.name}"?`)) {
-      cancelOrder(item.id, {
-        cancelledBy: "seller",
-        cancelReason: "Ditolak oleh penjual",
-      });
-
-      addNotification({
-        role: "pembeli",
-        orderId: item.id,
-        title: "Pesanan Ditolak",
-        message: `Mohon maaf, pesanan ${item.name} ditolak oleh penjual.`,
-        type: "expired",
-        link: `/pembeli/pesanan?tab=batal&orderId=${encodeURIComponent(item.id)}`,
-      });
-    }
-  };
-
-  const handleSerahTerima = (item) => {
-    if (confirm(`Konfirmasi bahwa produk "${item.name}" sudah diserahkan ke pembeli?`)) {
-      const nowIso = new Date().toISOString();
-      updateOrder(item.id, {
-        status: "Selesai",
-        statusType: "completed",
-        handedOver: true,
-        handedOverAt: nowIso,
-        completedAt: nowIso,
-      });
-
-      addNotification({
-        role: "pembeli",
-        orderId: item.id,
-        title: "Produk Sudah Diserahkan",
-        message: `Penjual telah menyerahkan ${item.name}. Silakan konfirmasi penerimaan di halaman pesanan kamu.`,
-        type: "order",
-        link: `/pembeli/pesanan?tab=selesai&orderId=${encodeURIComponent(item.id)}`,
-      });
-    }
-  };
+const handleSerahTerima = async (item) => {
+  if (confirm(`Konfirmasi bahwa produk "${item.name}" sudah diserahkan ke pembeli?`)) {
+    await orderAction(item.id, "serahkan");
+  }
+};
 
   const handleLihatDetail = (item) => {
     const fmt = (d) => {
@@ -320,11 +274,16 @@ export default function SellerOrders() {
                       </div>
                     )}
 
-                    {item.status === "Dalam Proses" && (
-                      <button type="button" onClick={() => handleSerahTerima(item)} className={btnPrimary}>
-                        <CheckCircle2 size={16} /> Serah Terima Produk
-                      </button>
-                    )}
+{item.status === "Dalam Proses" &&
+  (item.handedOver ? (
+    <span className="rounded-full bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
+      Menunggu konfirmasi pembeli
+    </span>
+  ) : (
+    <button type="button" onClick={() => handleSerahTerima(item)} className={btnPrimary}>
+      <CheckCircle2 size={16} /> Serah Terima Produk
+    </button>
+  ))}
                   </article>
                 );
               })

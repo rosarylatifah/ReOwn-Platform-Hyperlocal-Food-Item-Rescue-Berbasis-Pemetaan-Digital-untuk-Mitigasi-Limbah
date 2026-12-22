@@ -19,6 +19,14 @@ export async function PATCH(req, { params }) {
   const { res, product } = await ownProduct(params);
   if (res) return res;
 
+  const [[act]] = await db.execute(
+  "SELECT COUNT(*) AS n FROM orders WHERE product_id = ? AND status IN ('Menunggu Konfirmasi','Dalam Proses')",
+  [product.id]
+  );
+  if (act.n > 0) {
+    return Response.json({ error: "Masih ada pesanan aktif untuk produk ini." }, { status: 409 });
+  }
+
   const raw = await req.json().catch(() => null);
   if (raw && Object.keys(raw).length === 1 && (raw.status === "Aktif" || raw.status === "Nonaktif")) {
     if (product.status === "Takedown") {
