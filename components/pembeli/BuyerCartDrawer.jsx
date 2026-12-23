@@ -394,6 +394,7 @@ const sendSelected = async () => {
           removeFromCart(id);
           setSelectedOrder(null);
         }}
+        onContactSeller={close}
       />
     </>
   );

@@ -54,7 +54,7 @@ function escapeHtml(value) {
 }
 
 export default function MonthlyIncomeSection({ compact = false }) {
-  const { orders } = useOrders();
+  const { sellerOrders: orders } = useOrders();
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
@@ -139,6 +139,7 @@ export default function MonthlyIncomeSection({ compact = false }) {
           order?.orderCode ||
           order?.orderId ||
           order?.invoice ||
+          order?.id ||
           (order?.id != null ? `#ORD-${order.id}` : `#ORD-${idx + 1}`);
 
         const buyerName =

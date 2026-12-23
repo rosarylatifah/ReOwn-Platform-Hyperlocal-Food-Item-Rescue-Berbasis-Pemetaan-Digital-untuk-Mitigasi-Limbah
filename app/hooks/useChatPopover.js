@@ -3,7 +3,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useChat } from "@/app/context/chat";
 import { LOCATION_CONSENT_KEY, compressImageFile } from "@/lib/chatHelpers";
-import { submitReport } from "@/lib/admin/persist";
 
 const DEFAULT_COORDS = { lat: 1.1301, lng: 104.0529 };
 
@@ -48,6 +47,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     blockUser,
     unblockUser,
     reportChat,
+    setChatWatch,
   } = useChat();
 
   const [internalActiveChatId, setInternalActiveChatId] = useState(null);
@@ -91,6 +91,9 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
   const activeChatId = pendingChatId || externalActiveChatId || internalActiveChatId;
   const messages = activeChatId ? allMessages[activeChatId] || [] : [];
   const currentChat = chats.find((c) => c.id === activeChatId);
+  useEffect(() => {
+  setChatWatch(isOpen, activeChatId);
+}, [isOpen, activeChatId, setChatWatch]);
 
   const resetMsgTools = useCallback(() => {
     clearTimeout(longPressTimerRef.current);
@@ -348,38 +351,44 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     if (markRead) markRead(chatId);
   };
 
-  const handleSend = (e, customPayload = null) => {
-    if (e) e.preventDefault();
-    if (!activeChatId) return;
+const sendingRef = useRef(false);
 
-    if (currentBlockStatus.isBlocked) {
-      showToast(
-        currentBlockStatus.blockedByOther
-          ? "Anda tidak dapat mengirim pesan kepada pengguna ini saat ini."
-          : "Pesan tidak dapat dikirim karena kontak diblokir."
-      );
-      return null;
-    }
+const handleSend = async (e, customPayload = null) => {
+  if (e) e.preventDefault();
+  if (!activeChatId || sendingRef.current) return null;
 
+  if (currentBlockStatus.isBlocked) {
+    showToast(
+      currentBlockStatus.blockedByOther
+        ? "Anda tidak dapat mengirim pesan kepada pengguna ini saat ini."
+        : "Pesan tidak dapat dikirim karena kontak diblokir."
+    );
+    return null;
+  }
+
+  sendingRef.current = true;
+  try {
     if (customPayload) {
-      const createdId = sendMessage(activeChatId, customPayload);
+      const createdId = await sendMessage(activeChatId, customPayload);
       setShowAttachmentMenu(false);
       return createdId;
     }
 
     const trimmed = inputMessage.trim();
-    if (!trimmed && !draftImage) return;
+    if (!trimmed && !draftImage) return null;
 
-    const id = sendMessage(activeChatId, {
+    const id = await sendMessage(activeChatId, {
       text: trimmed,
       image: draftImage,
       imageName: draftImageName,
       viewOnce: draftImage ? viewOnce : false,
     });
-    resetComposer();
+    if (id) resetComposer();
     return id;
-  };
-
+  } finally {
+    sendingRef.current = false;
+  }
+};
   const openBlockOrUnblockModal = (target) => {
     if (currentBlockStatus.blockedByMe) {
       setUnblockTarget(target);
@@ -406,33 +415,15 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     showToast(`Blokir ${target.chatTitle || "pengguna"} dibuka.`);
   };
 
-  const handleSubmitReport = (payload) => {
-    const chat = chats.find((c) => c.id === payload.chatId) || currentChat;
-    const reportedEmail = isSeller ? chat?.buyerEmail : chat?.storeId;
-    const reportedName = isSeller ? chat?.buyerName : chat?.storeName;
-
-    let detail = payload.detail || "";
-    if (payload.type === "message" && payload.msg) {
-      const snippet = String(payload.msg.text || payload.msg.imageName || "Lampiran").slice(0, 100);
-      detail = `[Pesan dilaporkan: "${snippet}"] ${detail}`.trim();
-    }
-    detail = `[Dari chat dengan ${reportedName || "pengguna"}] ${detail}`.trim();
-
-    const sent = submitReport({
-      reportedEmail,
-      storeName: reportedName,
-      category: payload.reason,
-      detail,
-    });
-    if (!sent.ok) {
-      showToast(sent.error);
-      return;
-    }
-
-    reportChat(payload);
-    setReportTarget(null);
-    showToast("Report terkirim.");
-  };
+const handleSubmitReport = async (payload) => {
+  const res = await reportChat(payload);
+  if (!res.ok) {
+    showToast(res.error);
+    return;
+  }
+  setReportTarget(null);
+  showToast("Report terkirim.");
+};
 
   const handleImageUpload = async (e) => {
     if (currentBlockStatus.isBlocked) return;
@@ -480,7 +471,7 @@ export function useChatPopover({ isOpen, onClose, externalActiveChatId, onClearA
     const durationMs = parsedMinutes * 60 * 1000;
     const expiresAt = Date.now() + durationMs;
 
-    const msgId = handleSend(null, {
+    const msgId = await handleSend(null, {
       text: `Berbagi lokasi langsung (${parsedMinutes} menit): ${coords.lat}, ${coords.lng}`,
       location: {
         lat: coords.lat,

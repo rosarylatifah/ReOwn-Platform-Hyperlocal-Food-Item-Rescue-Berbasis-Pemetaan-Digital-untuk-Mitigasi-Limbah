@@ -258,7 +258,14 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
                           <div style={{ marginBottom: msg.text ? "8px" : 0, width: "210px", maxWidth: "100%", backgroundColor: "#FFF", padding: "6px", borderRadius: "12px", color: "#1A1A1A" }}>
                             <ChatLocationMap lat={msg.location.lat} lng={msg.location.lng} height="130px" />
                             <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "6px" }}>
-                              <a href={`https://www.openstreetmap.org/?mlat=${msg.location.lat || 1.1301}&mlon=${msg.location.lng || 104.0529}#map=16/${msg.location.lat || 1.1301}/${msg.location.lng || 104.0529}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: "11px", fontWeight: "600", color: "#D95A36", textDecoration: "underline" }}>Buka di OpenStreetMap</a>
+                              <a
+  href={`https://www.google.com/maps?q=${msg.location.lat},${msg.location.lng}`}
+  target="_blank"
+  rel="noopener noreferrer"
+  style={{ fontSize: "11px", fontWeight: "600", color: "#D95A36", textDecoration: "underline" }}
+>
+  Buka di Google Maps
+</a>
                               {msg.location.isSharing && isMine && !isCurrentChatBlocked && (
                                 <button type="button" onClick={() => ui.cancelLocationSharing(msg.id)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", padding: "6px 10px", borderRadius: "8px", border: "none", backgroundColor: "#FEE2E2", color: "#B91C1C", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}><SquareX size={13} /> Batalkan Sharing Map</button>
                               )}

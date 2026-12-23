@@ -16,6 +16,7 @@ import {
   writeRoleProfilePatch,
   profileStorageKey,
 } from "@/lib/profileStorage";
+import { loadProfiles, saveProfile } from "@/lib/profileApi";
 
 const BuyerProfileContext = createContext(null);
 
@@ -82,6 +83,9 @@ export function BuyerProfileProvider({ children }) {
 
       writeRoleProfilePatch(user.email, "buyer", next, { isSellerActive: false });
       setBuyerProfile({ ...next, email: user.email });
+      saveProfile(user.email, "pembeli", {
+        nama: next.name, telepon: next.phone, alamat: next.address, avatar: next.avatar,
+      });
 
       if (updateAuthSession) {
         const authPatch = {};
@@ -93,6 +97,9 @@ export function BuyerProfileProvider({ children }) {
     [buyerProfile, updateAuthSession, user]
   );
 
+    useEffect(() => {
+    if (user?.email) loadProfiles(user.email);
+  }, [user?.email]);
   const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
 

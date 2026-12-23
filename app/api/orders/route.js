@@ -102,6 +102,7 @@ export async function GET(req) {
       productName: o.product_name,
       image: o.product_image,
       category: o.category,
+      urgency: o.urgency,
       storeName: o.store_name,
       buyerName: o.buyer_name || "Akun dihapus",
       quantity: o.quantity,
@@ -117,6 +118,8 @@ export async function GET(req) {
       completedAt: o.completed_at,
       cancelledAt: o.cancelled_at,
       handedOverAt: o.handed_over_at,
+      buyerId: o.buyer_id,
+      sellerId: o.seller_id,
     })),
   });
 }

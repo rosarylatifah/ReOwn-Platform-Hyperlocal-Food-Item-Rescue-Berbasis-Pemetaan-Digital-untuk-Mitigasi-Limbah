@@ -1,261 +1,177 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import {
-  CHAT_STORAGE_KEY,
-  EMPTY_CHAT_DATA,
-  readChatStorage,
-  writeChatStorage,
-  formatChatTime,
-  avatarFor,
-} from "@/lib/chatHelpers";
+import { formatChatTime, avatarFor } from "@/lib/chatHelpers";
 
 const ChatContext = createContext(null);
 
-const BLOCKS_STORAGE_KEY = "reown:chat-blocks:v1";
-const REPORTS_STORAGE_KEY = "reown:chat-reports:v1";
-const BLOCKS_EVENT = "reown:chat-blocks-updated";
-const REPORTS_EVENT = "reown:chat-reports-updated";
 const OPEN_POPOVER_EVENT = "reown:open-chat-popover";
+const JSON_HEADERS = { "Content-Type": "application/json" };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const norm = (v) => String(v || "").trim().toLowerCase();
-
-function isVisibleToRole(msg, role) {
-  if (!msg) return false;
-  const deletedFor = Array.isArray(msg.deletedFor) ? msg.deletedFor : [];
-  return !deletedFor.includes(role);
-}
-
-function makeMessagePreview(msg, role) {
-  if (msg.product && !msg.text) return `Membagikan produk: ${msg.product.name}`;
-  if (!msg) return "";
-  if (msg.text) return msg.edited ? `${msg.text} (diedit)` : msg.text;
-  if (msg.viewOnce) {
-    const other = role === "buyer" ? "seller" : "buyer";
-    const opened = Array.isArray(msg.openedBy) && msg.openedBy.includes(other);
-    return opened ? "Foto sekali lihat • Dibuka" : "Foto sekali lihat";
-  }
-  if (msg.image) return "Mengirim gambar";
-  if (msg.location) return "Berbagi lokasi";
-  return "";
-}
-
-function readJsonArray(key) {
-  if (typeof window === "undefined") return [];
+async function api(url, options = {}) {
   try {
-    const raw = JSON.parse(window.localStorage.getItem(key) || "[]");
-    return Array.isArray(raw) ? raw : [];
+    const res = await fetch(url, { cache: "no-store", ...options });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
   } catch {
-    return [];
+    return { ok: false, status: 0, data: { error: "Tidak bisa terhubung ke server." } };
   }
 }
 
-function writeJsonArray(key, value, eventName, detail) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-    if (eventName) {
-      window.dispatchEvent(new CustomEvent(eventName, { detail }));
-    }
-  } catch {}
-}
+const toMessage = (m) => {
+  const ts = new Date(m.createdAt).getTime();
+  return { ...m, ts, time: formatChatTime(ts), deletedFor: [] };
+};
 
 export function ChatProvider({ children, role: explicitRole }) {
   const pathname = usePathname();
   const { user, hydrated } = useAuth();
   const role = explicitRole || (pathname?.startsWith("/penjual") ? "seller" : "buyer");
+  const loggedIn = Boolean(hydrated && user);
 
-  const currentEmail = norm(user?.email);
-  const currentName = String(user?.nama || "").trim();
-
-  const [data, setData] = useState(EMPTY_CHAT_DATA);
+  const [rawChats, setRawChats] = useState([]);
+  const [messagesByChat, setMessagesByChat] = useState({});
+  const [watch, setWatch] = useState({ open: false, chatId: null });
   const [pendingChatId, setPendingChatId] = useState(null);
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  const [blocks, setBlocks] = useState([]);
-  const [reports, setReports] = useState([]);
   const [pendingProduct, setPendingProduct] = useState(null);
 
+  const messagesRef = useRef({});
+  messagesRef.current = messagesByChat;
+  const chatsRef = useRef([]);
+  chatsRef.current = rawChats;
+
+  const setChatWatch = useCallback((open, chatId) => {
+    setWatch((prev) =>
+      prev.open === open && prev.chatId === (chatId ?? null) ? prev : { open, chatId: chatId ?? null }
+    );
+  }, []);
+
+  const loadChats = useCallback(async () => {
+    if (!loggedIn) return;
+    const res = await api("/api/chats?role=" + role);
+    if (res.status === 401) {
+      setRawChats([]);
+      return;
+    }
+    if (!res.ok) return;
+    setRawChats((prev) => (same(prev, res.data.chats) ? prev : res.data.chats));
+  }, [loggedIn, role]);
+
+  const loadMessages = useCallback(async (chatId) => {
+    if (!chatId) return;
+    const res = await api("/api/chats/" + chatId + "/messages");
+    if (!res.ok) return;
+    const list = res.data.messages.map(toMessage);
+    setMessagesByChat((prev) => (same(prev[chatId], list) ? prev : { ...prev, [chatId]: list }));
+  }, []);
+
+  // Ganti akun atau mode: kosongkan data lama
   useEffect(() => {
-    if (!hydrated) return;
+    setMessagesByChat({});
+    setRawChats([]);
+    setPendingChatId(null);
+    setPendingProduct(null);
+  }, [user?.email, role]);
 
-    setData(readChatStorage());
-    setBlocks(readJsonArray(BLOCKS_STORAGE_KEY));
-    setReports(readJsonArray(REPORTS_STORAGE_KEY));
-
-    const onStorage = (e) => {
-      if (e.key === CHAT_STORAGE_KEY) setData(readChatStorage());
-      if (e.key === BLOCKS_STORAGE_KEY) setBlocks(readJsonArray(BLOCKS_STORAGE_KEY));
-      if (e.key === REPORTS_STORAGE_KEY) setReports(readJsonArray(REPORTS_STORAGE_KEY));
+  // Ambil data berkala: 3 detik saat chat terbuka, 15 detik saat tertutup
+  useEffect(() => {
+    if (!loggedIn) return;
+    loadChats();
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      loadChats();
+      if (watch.open && watch.chatId) loadMessages(watch.chatId);
     };
-    const onBlocksEvent = () => setBlocks(readJsonArray(BLOCKS_STORAGE_KEY));
-    const onReportsEvent = () => setReports(readJsonArray(REPORTS_STORAGE_KEY));
+    const t = setInterval(tick, watch.open ? 3000 : 15000);
+    window.addEventListener("focus", tick);
+    window.addEventListener("reown:auth-changed", tick);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", tick);
+      window.removeEventListener("reown:auth-changed", tick);
+    };
+  }, [loggedIn, role, watch.open, watch.chatId, loadChats, loadMessages]);
+
+  useEffect(() => {
+    if (loggedIn && watch.open && watch.chatId) loadMessages(watch.chatId);
+  }, [loggedIn, watch.open, watch.chatId, loadMessages]);
+
+  useEffect(() => {
     const onOpenPopoverEvent = (e) => {
       if (e?.detail?.chatId) setPendingChatId(e.detail.chatId);
       setIsPopoverOpen(true);
     };
-
-    window.addEventListener("storage", onStorage);
-    window.addEventListener(BLOCKS_EVENT, onBlocksEvent);
-    window.addEventListener(REPORTS_EVENT, onReportsEvent);
     window.addEventListener(OPEN_POPOVER_EVENT, onOpenPopoverEvent);
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener(BLOCKS_EVENT, onBlocksEvent);
-      window.removeEventListener(REPORTS_EVENT, onReportsEvent);
-      window.removeEventListener(OPEN_POPOVER_EVENT, onOpenPopoverEvent);
-    };
-  }, [hydrated]);
-
-  const update = useCallback((fn) => {
-    const next = fn(readChatStorage());
-    writeChatStorage(next);
-    setData(next);
+    return () => window.removeEventListener(OPEN_POPOVER_EVENT, onOpenPopoverEvent);
   }, []);
 
+  /* ---------- blokir & laporan ---------- */
   const getBlockStatus = useCallback(
-    (chatId, targetName = "") => {
-      if (!chatId && !targetName) {
-        return { blockedByMe: false, blockedByOther: false, isBlocked: false };
-      }
-      const cleanName = norm(targetName);
-      const matchEntry = (item) =>
-        (chatId && String(item.chatId) === String(chatId)) ||
-        (cleanName && norm(item.targetName) === cleanName);
-
-      const blockedByMe = blocks.some((item) => item.blockedBy === role && matchEntry(item));
-      const blockedByOther = blocks.some((item) => item.blockedBy !== role && matchEntry(item));
-      return {
-        blockedByMe,
-        blockedByOther,
-        isBlocked: blockedByMe || blockedByOther,
-      };
+    (chatId) => {
+      const c = rawChats.find((x) => x.id === chatId);
+      const blockedByMe = !!c?.blockedByMe;
+      const blockedByOther = !!c?.blockedByOther;
+      return { blockedByMe, blockedByOther, isBlocked: blockedByMe || blockedByOther };
     },
-    [blocks, role]
+    [rawChats]
   );
 
-  const blockUser = useCallback(
-    ({ chatId, targetName = "" }) => {
-      if (!chatId && !targetName) return false;
-      const all = readJsonArray(BLOCKS_STORAGE_KEY);
-      const cleanName = String(targetName || "").trim();
-      const exists = all.some(
-        (item) =>
-          item.blockedBy === role &&
-          ((chatId && String(item.chatId) === String(chatId)) ||
-            (cleanName && norm(item.targetName) === norm(cleanName)))
-      );
-      if (exists) {
-        setBlocks(all);
-        return true;
-      }
-      const entry = {
-        id: `blk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        ownerEmail: currentEmail || null,
-        chatId: chatId || null,
-        targetName: cleanName || "Pengguna",
-        blockedBy: role,
-        blockedAt: new Date().toISOString(),
-      };
-      const next = [entry, ...all];
-      writeJsonArray(BLOCKS_STORAGE_KEY, next, BLOCKS_EVENT, entry);
-      setBlocks(next);
-      return true;
-    },
-    [role, currentEmail]
-  );
-
-  const unblockUser = useCallback(
-    ({ chatId, targetName = "" }) => {
-      const all = readJsonArray(BLOCKS_STORAGE_KEY);
-      const cleanName = norm(targetName);
-      const next = all.filter((item) => {
-        if (item.blockedBy !== role) return true;
-        const sameChat = chatId && String(item.chatId) === String(chatId);
-        const sameName = cleanName && norm(item.targetName) === cleanName;
-        return !(sameChat || sameName);
+  const setBlock = useCallback(
+    async (chatId, block) => {
+      if (!chatId) return false;
+      setRawChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, blockedByMe: block } : c)));
+      const res = await api("/api/chats/" + chatId + "/block", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ block }),
       });
-      writeJsonArray(BLOCKS_STORAGE_KEY, next, BLOCKS_EVENT, { chatId, targetName, unblockedBy: role });
-      setBlocks(next);
-      return true;
+      if (!res.ok) await loadChats();
+      return res.ok;
     },
-    [role]
+    [loadChats]
   );
+  const blockUser = useCallback(({ chatId }) => setBlock(chatId, true), [setBlock]);
+  const unblockUser = useCallback(({ chatId }) => setBlock(chatId, false), [setBlock]);
 
-  const reportChat = useCallback(
-    (payload) => {
-      const all = readJsonArray(REPORTS_STORAGE_KEY);
-      const entry = {
-        id: `rpt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        ownerEmail: currentEmail || null,
-        reporterEmail: currentEmail || null,
-        reporterName: currentName || currentEmail || (role === "seller" ? "Penjual" : "Pembeli"),
-        createdAt: new Date().toISOString(),
-        reporterRole: role,
-        status: "baru",
-        ...payload,
-      };
-      const next = [entry, ...all];
-      writeJsonArray(REPORTS_STORAGE_KEY, next, REPORTS_EVENT, entry);
-      setReports(next);
-      return entry;
-    },
-    [role, currentEmail, currentName]
-  );
+  const reportChat = useCallback(async (payload) => {
+    const res = await api("/api/chats/" + payload.chatId + "/report", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        type: payload.type,
+        reason: payload.reason,
+        detail: payload.detail,
+        messageId: payload.msg?.id ?? null,
+      }),
+    });
+    return res.ok ? { ok: true } : { ok: false, error: res.data.error || "Laporan gagal dikirim." };
+  }, []);
 
+  /* ---------- membuka percakapan ---------- */
   const openChat = useCallback(
-    (info) => {
-      const buyerEmail =
-        role === "buyer" ? currentEmail || norm(info.buyerEmail) : norm(info.buyerEmail);
-      const buyerName =
+    async (info) => {
+      const body =
         role === "buyer"
-          ? currentName || info.buyerName || "Pembeli"
-          : info.buyerName || "Pembeli";
-      const storeKey = info.storeId ?? info.storeName ?? "toko";
-      const buyerKey = buyerEmail || buyerName || "pembeli";
-      const id = `chat_${storeKey}__${buyerKey}`;
-
-      update((d) => {
-        const exist = d.chats.find((c) => c.id === id);
-        if (exist) {
-          return {
-            ...d,
-            chats: d.chats.map((c) =>
-              c.id === id
-                ? {
-                    ...c,
-                    buyerEmail: c.buyerEmail || buyerEmail,
-                    buyerName:
-                      role === "buyer" && currentName
-                        ? currentName
-                        : info.buyerName || c.buyerName,
-                  }
-                : c
-            ),
-          };
-        }
-        return {
-          ...d,
-          chats: [
-            ...d.chats,
-            {
-              id,
-              storeId: storeKey,
-              storeName: info.storeName || "Toko",
-              buyerEmail,
-              buyerName,
-              storeAvatar: info.avatar || avatarFor(info.storeName),
-              lastMessage: "",
-              lastTs: Date.now(),
-              unread: { buyer: 0, seller: 0 },
-            },
-          ],
-        };
-      });
-      return id;
+          ? { sellerId: Number(info.sellerId ?? info.storeId) }
+          : { buyerId: Number(info.buyerId) };
+      const target = role === "buyer" ? body.sellerId : body.buyerId;
+      if (!Number.isInteger(target) || target <= 0) {
+        alert("Pengguna ini belum bisa dihubungi lewat chat.");
+        return null;
+      }
+      const res = await api("/api/chats", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
+      if (!res.ok) {
+        alert(res.data.error || "Chat gagal dibuka.");
+        return null;
+      }
+      await loadChats();
+      return res.data.id;
     },
-    [update, role, currentEmail, currentName]
+    [role, loadChats]
   );
 
   const openPopover = useCallback((chatId = null) => {
@@ -263,23 +179,16 @@ export function ChatProvider({ children, role: explicitRole }) {
     setIsPopoverOpen(true);
   }, []);
 
-  const closePopover = useCallback(() => {
-    setIsPopoverOpen(false);
-  }, []);
+  const closePopover = useCallback(() => setIsPopoverOpen(false), []);
 
   const requestOpenChat = useCallback(
-    (info) => {
-      const chatId = openChat(info);
+    async (info) => {
+      const chatId = await openChat(info);
+      if (!chatId) return null;
       setPendingChatId(chatId);
       setPendingProduct(info.product && role === "buyer" ? { chatId, product: info.product } : null);
       setIsPopoverOpen(true);
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent(OPEN_POPOVER_EVENT, {
-            detail: { ...info, chatId },
-          })
-        );
-      }
+      window.dispatchEvent(new CustomEvent(OPEN_POPOVER_EVENT, { detail: { ...info, chatId } }));
       return chatId;
     },
     [openChat, role]
@@ -288,245 +197,151 @@ export function ChatProvider({ children, role: explicitRole }) {
   const clearPending = useCallback(() => setPendingChatId(null), []);
   const clearPendingProduct = useCallback(() => setPendingProduct(null), []);
 
+  /* ---------- pesan ---------- */
   const sendMessage = useCallback(
-    (chatId, textOrPayload, extraPayload = {}) => {
-      const chatObj = readChatStorage().chats.find((c) => c.id === chatId);
-      const counterpartName = chatObj
-        ? role === "buyer"
-          ? chatObj.storeName
-          : chatObj.buyerName
-        : "";
-      const status = getBlockStatus(chatId, counterpartName);
-      if (status.isBlocked) return null;
+    async (chatId, textOrPayload, extraPayload = {}) => {
+      if (getBlockStatus(chatId).isBlocked) return null;
 
       const raw =
         typeof textOrPayload === "object" && textOrPayload !== null
           ? textOrPayload
           : { text: textOrPayload, ...extraPayload };
+      const text = String(raw.text || "").trim();
+      if (!text && !raw.image && !raw.location && !raw.product) return null;
 
-      const cleanText = String(raw.text || "").trim();
-      const hasImage = Boolean(raw.image);
-      const hasLocation = Boolean(raw.location);
-      const hasProduct = Boolean(raw.product);
-      if (!cleanText && !hasImage && !hasLocation && !hasProduct) return;
+      let res;
+      if (raw.image) {
+        const blob = await (await fetch(raw.image)).blob();
+        const fd = new FormData();
+        fd.append("text", text);
+        fd.append("viewOnce", raw.viewOnce ? "1" : "0");
+        fd.append("imageName", raw.imageName || "foto.jpg");
+        fd.append("image", blob, "foto.jpg");
+        res = await api("/api/chats/" + chatId + "/messages", { method: "POST", body: fd });
+      } else {
+        res = await api("/api/chats/" + chatId + "/messages", {
+          method: "POST",
+          headers: JSON_HEADERS,
+          body: JSON.stringify({
+            text,
+            location: raw.location || null,
+            productId: raw.product?.id ?? null,
+          }),
+        });
+      }
 
-      const previewText =
-        cleanText ||
-        (hasProduct
-          ? `Membagikan produk: ${raw.product.name}`
-          : raw.viewOnce ? "Foto sekali lihat" : hasImage ? "Mengirim gambar" : "Berbagi lokasi");
-      const ts = Date.now();
-      const other = role === "buyer" ? "seller" : "buyer";
-
-      const msg = {
-        id: raw.id || `${ts}_${Math.random().toString(36).slice(2, 7)}`,
-        sender: role,
-        senderEmail: currentEmail || null,
-        text: cleanText,
-        image: raw.image || null,
-        imageName: raw.imageName || null,
-        viewOnce: Boolean(raw.viewOnce),
-        openedBy: [],
-        deletedFor: [],
-        location: raw.location || null,
-        product: raw.product || null,
-        edited: false,
-        ts,
-        time: formatChatTime(ts),
-      };
-
-      update((d) => ({
-        ...d,
-        chats: d.chats.map((c) =>
-          c.id === chatId
-            ? {
-                ...c,
-                lastMessage: previewText,
-                lastTs: ts,
-                lastSender: role,
-                unread: { ...c.unread, [other]: (c.unread?.[other] || 0) + 1, [role]: 0 },
-              }
-            : c
-        ),
-        messages: { ...d.messages, [chatId]: [...(d.messages[chatId] || []), msg] },
-      }));
-      return msg.id;
+      if (!res.ok) {
+        alert(res.data.error || "Pesan gagal dikirim.");
+        await loadChats();
+        return null;
+      }
+      await Promise.all([loadMessages(chatId), loadChats()]);
+      return res.data.id;
     },
-    [role, update, getBlockStatus, currentEmail]
+    [getBlockStatus, loadChats, loadMessages]
   );
 
-  const updateMessage = useCallback(
-    (chatId, messageId, updater) => {
-      update((d) => {
-        const list = d.messages[chatId] || [];
-        return {
-          ...d,
-          messages: {
-            ...d.messages,
-            [chatId]: list.map((m) => {
-              if (m.id !== messageId) return m;
-              return typeof updater === "function" ? updater(m) : { ...m, ...updater };
-            }),
-          },
-        };
+  // Dipakai untuk memperbarui pesan lokasi langsung
+  const updateMessage = useCallback(async (chatId, messageId, updater) => {
+    const prev = (messagesRef.current[chatId] || []).find((m) => m.id === messageId);
+    if (!prev) return;
+    const next = typeof updater === "function" ? updater(prev) : { ...prev, ...updater };
+    if (!next || next === prev) return;
+    setMessagesByChat((p) => ({
+      ...p,
+      [chatId]: (p[chatId] || []).map((m) => (m.id === messageId ? next : m)),
+    }));
+    if (next.location) {
+      await api("/api/chats/" + chatId + "/messages/" + messageId, {
+        method: "PATCH",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ action: "location", text: next.text, location: next.location }),
       });
-    },
-    [update]
-  );
+    }
+  }, []);
 
   const editMessage = useCallback(
-    (chatId, messageId, newText) => {
+    async (chatId, messageId, newText) => {
       const clean = String(newText || "").trim();
       if (!clean) return;
-
-      update((d) => {
-        const list = d.messages[chatId] || [];
-        const nextList = list.map((m) =>
-          m.id === messageId ? { ...m, text: clean, edited: true } : m
-        );
-        const visibleList = nextList.filter((m) => isVisibleToRole(m, role));
-        const lastVisible = visibleList[visibleList.length - 1];
-        return {
-          ...d,
-          chats: d.chats.map((c) =>
-            c.id === chatId && lastVisible?.id === messageId
-              ? { ...c, lastMessage: `${clean} (diedit)` }
-              : c
-          ),
-          messages: { ...d.messages, [chatId]: nextList },
-        };
+      setMessagesByChat((p) => ({
+        ...p,
+        [chatId]: (p[chatId] || []).map((m) => (m.id === messageId ? { ...m, text: clean, edited: true } : m)),
+      }));
+      const res = await api("/api/chats/" + chatId + "/messages/" + messageId, {
+        method: "PATCH",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ action: "edit", text: clean }),
       });
+      if (!res.ok) alert(res.data.error || "Pesan gagal diedit.");
+      await Promise.all([loadMessages(chatId), loadChats()]);
     },
-    [role, update]
+    [loadMessages, loadChats]
   );
 
-  const applyDeleteLogic = useCallback(
-    (d, chatId, messageIds, scope) => {
-      const idsSet = new Set(Array.isArray(messageIds) ? messageIds : [messageIds]);
-      if (idsSet.size === 0) return d;
+  const deleteMessages = useCallback(
+    async (chatId, messageIds, scope = "self") => {
+      const ids = Array.isArray(messageIds) ? messageIds : [messageIds];
+      setMessagesByChat((p) => ({ ...p, [chatId]: (p[chatId] || []).filter((m) => !ids.includes(m.id)) }));
+      await api("/api/chats/" + chatId + "/messages", {
+        method: "DELETE",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ ids, scope }),
+      });
+      await Promise.all([loadMessages(chatId), loadChats()]);
+    },
+    [loadMessages, loadChats]
+  );
+  const deleteMessage = useCallback(
+    (chatId, messageId, scope = "self") => deleteMessages(chatId, [messageId], scope),
+    [deleteMessages]
+  );
 
-      const list = d.messages[chatId] || [];
-      const nextList = list
-        .map((m) => {
-          if (!idsSet.has(m.id)) return m;
-          if (scope === "both") return null;
-          const currentDeleted = Array.isArray(m.deletedFor) ? m.deletedFor : [];
-          return currentDeleted.includes(role)
-            ? m
-            : { ...m, deletedFor: [...currentDeleted, role] };
-        })
-        .filter(Boolean);
-
-      const visibleForRole = nextList.filter((m) => isVisibleToRole(m, role));
-      const lastMsg = visibleForRole[visibleForRole.length - 1];
-
-      return {
-        ...d,
-        chats: d.chats.map((c) =>
-          c.id === chatId
-            ? {
-                ...c,
-                lastMessage: makeMessagePreview(lastMsg, role),
-                lastTs: lastMsg ? lastMsg.ts : c.lastTs,
-                lastSender: lastMsg ? lastMsg.sender : null,
-              }
-            : c
+  // Foto sekali lihat benar-benar "dibuka" saat gambarnya diambil dari server
+  const markViewOnceOpened = useCallback(
+    (chatId, messageId) => {
+      setMessagesByChat((p) => ({
+        ...p,
+        [chatId]: (p[chatId] || []).map((m) =>
+          m.id === messageId && m.viewOnce && m.sender !== role
+            ? { ...m, image: null, openedBy: [role] }
+            : m
         ),
-        messages: { ...d.messages, [chatId]: nextList },
-      };
+      }));
     },
     [role]
   );
 
-  const deleteMessage = useCallback(
-    (chatId, messageId, scope = "self") => {
-      update((d) => applyDeleteLogic(d, chatId, [messageId], scope));
-    },
-    [applyDeleteLogic, update]
-  );
-
-  const deleteMessages = useCallback(
-    (chatId, messageIds, scope = "self") => {
-      update((d) => applyDeleteLogic(d, chatId, messageIds, scope));
-    },
-    [applyDeleteLogic, update]
-  );
-
-  const markViewOnceOpened = useCallback(
-    (chatId, messageId) => {
-      update((d) => {
-        const list = d.messages[chatId] || [];
-        const nextList = list.map((m) => {
-          if (m.id !== messageId || !m.viewOnce || m.sender === role) return m;
-          const already = Array.isArray(m.openedBy) && m.openedBy.includes(role);
-          if (already) return m;
-          return {
-            ...m,
-            openedBy: [...(m.openedBy || []), role],
-            image: null,
-          };
-        });
-        return {
-          ...d,
-          messages: { ...d.messages, [chatId]: nextList },
-        };
-      });
-    },
-    [role, update]
-  );
-
   const markRead = useCallback(
-    (chatId) => {
-      const cur = readChatStorage().chats.find((c) => c.id === chatId);
-      if (!cur || !cur.unread?.[role]) return;
-      update((d) => ({
-        ...d,
-        chats: d.chats.map((c) =>
-          c.id === chatId ? { ...c, unread: { ...c.unread, [role]: 0 } } : c
-        ),
-      }));
+    async (chatId) => {
+      const cur = chatsRef.current.find((c) => c.id === chatId);
+      if (!cur || !cur.unread) return;
+      setRawChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)));
+      await api("/api/chats/" + chatId + "/read", { method: "POST" });
     },
-    [role, update]
+    []
   );
-
-  const visibleMessagesByChat = useMemo(() => {
-    const out = {};
-    data.chats.forEach((c) => {
-      out[c.id] = (data.messages?.[c.id] || []).filter((m) => isVisibleToRole(m, role));
-    });
-    return out;
-  }, [data.chats, data.messages, role]);
 
   const chats = useMemo(
     () =>
-      [...data.chats]
-        .sort((a, b) => b.lastTs - a.lastTs)
-        .map((c) => {
-          const title = role === "buyer" ? c.storeName : c.buyerName;
-          const roomVisible = visibleMessagesByChat[c.id] || [];
-          const lastVisible = roomVisible[roomVisible.length - 1];
-          const rawPreview = lastVisible ? makeMessagePreview(lastVisible, role) : c.lastMessage;
-          const senderForPreview = lastVisible ? lastVisible.sender : c.lastSender;
-          const blockInfo = getBlockStatus(c.id, title);
-
-          return {
-            ...c,
-            title,
-            storeName: title,
-            avatar: role === "buyer" ? c.storeAvatar : avatarFor(c.buyerName),
-            time: rawPreview ? formatChatTime(lastVisible ? lastVisible.ts : c.lastTs) : "",
-            lastMessage: rawPreview
-              ? senderForPreview === role
-                ? `Anda: ${rawPreview}`
-                : rawPreview
-              : "Mulai percakapan",
-            unread: (c.unread?.[role] || 0) > 0,
-            blockedByMe: blockInfo.blockedByMe,
-            blockedByOther: blockInfo.blockedByOther,
-            isBlocked: blockInfo.isBlocked,
-          };
-        }),
-    [data.chats, role, visibleMessagesByChat, getBlockStatus]
+      rawChats.map((c) => {
+        const title = role === "buyer" ? c.storeName : c.buyerName;
+        return {
+          ...c,
+          title,
+          storeName: title,
+          avatar: avatarFor(title),
+          time: c.lastMessage ? formatChatTime(new Date(c.lastAt).getTime()) : "",
+          lastMessage: c.lastMessage
+            ? c.lastSender === role
+              ? "Anda: " + c.lastMessage
+              : c.lastMessage
+            : "Mulai percakapan",
+          unread: c.unread > 0,
+          isBlocked: c.blockedByMe || c.blockedByOther,
+        };
+      }),
+    [rawChats, role]
   );
 
   const unreadChatCount = chats.filter((c) => c.unread).length;
@@ -536,10 +351,10 @@ export function ChatProvider({ children, role: explicitRole }) {
       value={{
         role,
         chats,
-        allMessages: visibleMessagesByChat,
+        allMessages: messagesByChat,
         unreadChatCount,
-        blocks,
-        reports,
+        blocks: [],
+        reports: [],
         getBlockStatus,
         blockUser,
         unblockUser,
@@ -561,6 +376,7 @@ export function ChatProvider({ children, role: explicitRole }) {
         openPopover,
         closePopover,
         setIsPopoverOpen,
+        setChatWatch,
       }}
     >
       {children}

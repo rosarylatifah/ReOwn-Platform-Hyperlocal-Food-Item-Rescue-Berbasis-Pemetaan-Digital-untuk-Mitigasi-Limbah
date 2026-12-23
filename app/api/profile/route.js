@@ -1,0 +1,56 @@
+import { db } from "@/lib/db";
+import { getUser } from "@/lib/session";
+
+const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
+const coord = (v, limit) => (typeof v === "number" && Math.abs(v) <= limit ? v : null);
+
+export async function GET() {
+  const user = await getUser();
+  if (!user) return Response.json({ error: "Belum masuk." }, { status: 401 });
+
+  const [rows] = await db.execute("SELECT * FROM user_profiles WHERE user_id = ?", [user.id]);
+  return Response.json({
+    pembeli: rows.find((r) => r.role === "pembeli") || null,
+    penjual: rows.find((r) => r.role === "penjual") || null,
+  });
+}
+
+export async function PUT(req) {
+  const user = await getUser();
+  if (!user) return Response.json({ error: "Belum masuk." }, { status: 401 });
+
+  const b = await req.json().catch(() => null);
+  if (b?.role !== "pembeli" && b?.role !== "penjual") {
+    return Response.json({ error: "Data tidak valid." }, { status: 400 });
+  }
+  const nama = text(b.nama, 120);
+  if (!nama) return Response.json({ error: "Nama wajib diisi." }, { status: 400 });
+
+  // hanya terima foto hasil /api/upload
+  const avatar = /^\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(b.avatar) ? b.avatar : null;
+
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute(
+      "INSERT INTO user_profiles (user_id, role, nama, telepon, alamat, bio, avatar, lat, lng, anchor_lat, anchor_lng) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS n " +
+        "ON DUPLICATE KEY UPDATE nama = n.nama, telepon = n.telepon, alamat = n.alamat, bio = n.bio, " +
+        "avatar = n.avatar, lat = n.lat, lng = n.lng, anchor_lat = n.anchor_lat, anchor_lng = n.anchor_lng",
+      [user.id, b.role, nama, text(b.telepon, 20), text(b.alamat, 255), text(b.bio, 220), avatar,
+       coord(b.lat, 90), coord(b.lng, 180), coord(b.anchorLat, 90), coord(b.anchorLng, 180)]
+    );
+    if (b.role === "penjual") {
+      await conn.execute("UPDATE users SET store_name = ? WHERE id = ?", [nama, user.id]);
+      await conn.execute("UPDATE products SET store_name = ? WHERE seller_id = ?", [nama, user.id]);
+    }
+    await conn.commit();
+    return Response.json({ ok: true });
+  } catch (e) {
+    await conn.rollback();
+    console.error(e);
+    return Response.json({ error: "Terjadi kesalahan server." }, { status: 500 });
+  } finally {
+    conn.release();
+  }
+}

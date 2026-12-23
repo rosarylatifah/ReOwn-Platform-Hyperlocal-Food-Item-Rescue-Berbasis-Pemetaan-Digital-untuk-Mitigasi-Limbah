@@ -17,6 +17,7 @@ import {
   isSellerIdentityComplete,
   profileStorageKey,
 } from "@/lib/profileStorage";
+import { loadProfiles, saveProfile } from "@/lib/profileApi";
 
 const SellerProfileContext = createContext(null);
 
@@ -110,6 +111,12 @@ export function SellerProfileProvider({ children }) {
       });
 
       setSellerProfile(nextStore);
+      saveProfile(user.email, "penjual", {
+        nama: nextStore.storeName, telepon: nextStore.storePhone, alamat: nextStore.storeAddress,
+        bio: nextStore.storeBio, avatar: nextStore.storeLogo,
+        lat: nextStore.storeLat, lng: nextStore.storeLng,
+        anchorLat: nextStore.storeAnchorLat, anchorLng: nextStore.storeAnchorLng,
+      });
       setHasSellerIdentity(isSellerIdentityComplete(nextStore, merged?.buyer || {}));
 
       if (activateSeller && switchRole) {
@@ -155,6 +162,10 @@ export function SellerProfileProvider({ children }) {
     [sellerProfile, switchRole, updateAuthSession, user]
   );
 
+
+    useEffect(() => {
+    if (user?.email) loadProfiles(user.email);
+  }, [user?.email]);
   const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
 

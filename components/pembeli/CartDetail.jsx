@@ -3,12 +3,14 @@
 import React from 'react';
 import { X, MessageCircle, Clock, Package, MapPin } from 'lucide-react';
 import { fraunces } from '@/lib/fonts';
+import { useChat } from "@/app/context/chat";
 
 const labelClass = "mb-1 block text-xs font-semibold text-stone-600";
 const fieldClass =
   "w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-[13px] font-medium text-stone-900";
 
-export default function CartDetail({ order, onClose }) {
+export default function CartDetail({ order, onClose, onContactSeller }) {
+  const { requestOpenChat } = useChat();
   if (!order) return null;
 
   return (
@@ -104,7 +106,15 @@ export default function CartDetail({ order, onClose }) {
             {/* Tombol Hubungi Penjual */}
             <button
               type="button"
-              onClick={() => alert(`Menghubungi penjual ${order.store || order.sellerName || 'Toko'} terkait produk ${order.name}`)}
+onClick={() => {
+  onClose?.();
+  onContactSeller?.();
+  requestOpenChat({
+    sellerId: order.storeId,
+    storeName: order.store || order.sellerName,
+    product: { id: order.id, name: order.name, price: order.price, image: order.image },
+  });
+}}
               className="mt-2.5 inline-flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-stone-800 px-4 py-3 text-sm font-semibold text-stone-900 transition-all duration-200 hover:-translate-y-0.5 hover:bg-stone-900 hover:text-[#FFF7E9] hover:shadow-md active:translate-y-0 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]"
             >
               <MessageCircle size={16} /> Hubungi Penjual

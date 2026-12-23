@@ -12,6 +12,7 @@ const COLS =
 
 const toItem = (r) => ({
   id: r.id, name: r.name, store: r.store_name, storeId: r.seller_id,
+  sellerId: r.seller_id,
   category: r.category, price: r.price, discountPrice: r.discount_price,
   stock: r.stock, urgency: r.urgency, status: r.status, takedownReason: r.takedown_reason, description: r.description,
   image: r.image, location: r.location, lat: r.lat, lng: r.lng,
@@ -31,7 +32,10 @@ export async function GET(req) {
   }
   const [rows] = await db.execute(
     "SELECT " + COLS + " FROM products WHERE status = 'Aktif' " +
-      "AND (expiry_at IS NULL OR expiry_at > NOW()) ORDER BY created_at DESC"
+      "AND (expiry_at IS NULL OR expiry_at > NOW()) " +
+      "AND (seller_id IS NULL OR seller_id NOT IN (SELECT id FROM users WHERE status = 'banned' " +
+      "OR (status = 'suspend' AND (sanction_until IS NULL OR sanction_until > NOW())))) " +
+      "ORDER BY created_at DESC"
   );
   return Response.json({ products: rows.map(toItem) });
 }

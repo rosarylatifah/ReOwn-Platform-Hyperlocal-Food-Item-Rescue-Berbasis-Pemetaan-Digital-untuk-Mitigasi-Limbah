@@ -97,9 +97,11 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
   };
 
   const handleOpenWebsiteChat = () => {
+    
     setContactNotice("");
     const img = String(product.image || "");
     requestOpenChat?.({
+      sellerId: product.sellerId ?? product.storeId,
       storeId,
       storeName,
       buyerName: buyerProfile?.name || "",
