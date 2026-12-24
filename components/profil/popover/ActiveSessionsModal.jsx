@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -11,10 +11,13 @@ const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]";
 
 export default function ActiveSessionsModal({ isOpen, onClose, onLoggedOutCurrent }) {
-  const { user, activeSessions, revokeSession } = useAuth();
+  const { user, activeSessions, revokeSession, loadSessions } = useAuth();
   const router = useRouter();
   const [confirmTarget, setConfirmTarget] = useState(null);
 
+  useEffect(() => {
+    if (isOpen) loadSessions();
+  }, [isOpen, loadSessions]);
   if (!isOpen) return null;
 
   const sessionsToRender = (activeSessions.length > 0 ? activeSessions : [user]).filter(Boolean);

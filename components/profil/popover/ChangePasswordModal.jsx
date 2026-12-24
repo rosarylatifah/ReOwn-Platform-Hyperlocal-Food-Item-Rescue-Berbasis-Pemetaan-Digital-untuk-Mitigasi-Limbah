@@ -47,8 +47,8 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
       setPwErr("Masukkan kata sandi lama kamu.");
       return;
     }
-    if (newPw.length < 6) {
-      setPwErr("Kata sandi baru minimal 6 karakter.");
+    if (newPw.length < 8) {
+      setPwErr("Kata sandi baru minimal 8 karakter.");
       return;
     }
     if (newPw !== confirmNewPw) {
@@ -129,7 +129,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
                 type={showNewPw ? "text" : "password"}
                 value={newPw}
                 onChange={(e) => setNewPw(e.target.value)}
-                placeholder="Minimal 6 karakter"
+                placeholder="Minimal 8 karakter"
                 className={pwInputClass}
               />
               <button

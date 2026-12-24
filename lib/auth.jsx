@@ -112,7 +112,7 @@ function readUserSessions(email) {
 
 function upsertUserSessionRecord(email, record) {
   const clean = String(email || "").trim().toLowerCase();
-  if (!clean || !record ? .sessionId) return [];
+  if (!clean || !record ?.sessionId) return [];
   const map = readSessionsMap();
   const currentList = Array.isArray(map[clean]) ? map[clean] : [];
   const validList = currentList.filter((item) => !isSessionExpired(item));
@@ -204,6 +204,14 @@ export function AuthProvider({
   const [adminUser, setAdminUser] = useState(null);
   const [activeSessions, setActiveSessions] = useState([]);
   const lastActivityWriteRef = useRef(0);
+  const [serverSessions, setServerSessions] = useState([]);
+  const loadSessions = useCallback(async () => {
+    const res = await fetch("/api/sessions", { cache: "no-store" }).catch(() => null);
+    if (!res?.ok) return;
+    const { sessions } = await res.json();
+    const myId = readSession()?.sessionId;
+    setServerSessions(sessions.map((s) => ({ ...s, sessionId: s.current ? myId : s.id })));
+  }, []);
 
   useEffect(() => {
     setUser(readSession());
@@ -212,7 +220,7 @@ export function AuthProvider({
     const initialSession = readSession();
     setUser(initialSession);
     setAdminUser(readAdminSession());
-    if (initialSession ? .email) {
+    if (initialSession ?.email) {
       const list = upsertUserSessionRecord(initialSession.email, initialSession);
       setActiveSessions(list);
     } else {
@@ -224,11 +232,11 @@ export function AuthProvider({
       if (e.key === SESSION_KEY) {
         const nextSess = readSession();
         setUser(nextSess);
-        setActiveSessions(nextSess ? .email ? readUserSessions(nextSess.email) : []);
+        setActiveSessions(nextSess ?.email ? readUserSessions(nextSess.email) : []);
       }
       if (e.key === SESSIONS_MAP_KEY) {
         const curSess = readSession();
-        if (curSess ? .email) {
+        if (curSess ?.email) {
           setActiveSessions(readUserSessions(curSess.email));
         }
       }
@@ -239,16 +247,20 @@ export function AuthProvider({
   }, []);
 
   useEffect(() => {
-    if (!readSession()) return;
-    fetch("/api/auth/me")
-      .then((r) => {
+    if (!user?.email) return;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      fetch("/api/auth/me").then((r) => {
         if (r.status !== 401) return;
         clearUserSessionStorage();
         setUser(null);
-        setActiveSessions([]);
-      })
-      .catch(() => {});
-  }, []);
+        window.location.href = "/masuk?expired=1";
+      }).catch(() => {});
+    };
+    check();
+    const t = setInterval(check, 30000);
+    return () => clearInterval(t);
+  }, [user?.email]);
 
   useEffect(() => {
     if (!readAdminSession()) return;
@@ -298,6 +310,7 @@ export function AuthProvider({
     if (!hydrated || !user || user.role === "admin") return;
 
     const expireSession = () => {
+      fetch("/api/auth/logout", { method: "POST", keepalive: true }).catch(() => {});
       removeUserSessionRecord(user.email, user.sessionId);
       clearUserSessionStorage();
       setUser(null);
@@ -543,33 +556,17 @@ fetch("/api/auth/logout", { method: "POST" })
 }, [user]);
 
   const revokeSession = useCallback(
-    (targetSessionId) => {
-      if (!user ? .email) return {
-        ok: false
-      };
-      const isCurrentDevice = !targetSessionId || targetSessionId === user.sessionId;
-      const remaining = removeUserSessionRecord(user.email, targetSessionId);
-
-      if (isCurrentDevice) {
-        clearUserSessionStorage();
-        setUser(null);
-        setActiveSessions([]);
-        return {
-          ok: true,
-          isCurrentDevice: true
-        };
-        fetch("/api/auth/logout", {
-          method: "POST"
-        }).catch(() => {});
+    (id) => {
+      if (id === user?.sessionId) {
+        logout();
+        return { ok: true, isCurrentDevice: true };
       }
-
-      setActiveSessions(remaining);
-      return {
-        ok: true,
-        isCurrentDevice: false
-      };
+      fetch("/api/sessions?id=" + encodeURIComponent(id), { method: "DELETE" })
+        .then(loadSessions)
+        .catch(() => {});
+      return { ok: true, isCurrentDevice: false };
     },
-    [user]
+    [user, logout, loadSessions]
   );
 
   const updateProfile = useCallback(
@@ -604,63 +601,15 @@ fetch("/api/auth/logout", { method: "POST" })
       [user, startSession]
   );
 
-  const changePassword = useCallback(
-    async ({
-        currentPassword,
-        newPassword
-      }) => {
-        if (!user) return {
-          ok: false,
-          error: "Belum login."
-        };
-        if (!currentPassword) {
-          return {
-            ok: false,
-            error: "Masukkan kata sandi lama terlebih dahulu."
-          };
-        }
-        if (!newPassword || newPassword.length < 6) {
-          return {
-            ok: false,
-            error: "Kata sandi baru minimal 6 karakter."
-          };
-        }
-        if (currentPassword === newPassword) {
-          return {
-            ok: false,
-            error: "Kata sandi baru tidak boleh sama dengan kata sandi lama."
-          };
-        }
-
-        const users = readUsers();
-        const idx = users.findIndex((u) => u.email === user.email);
-        if (idx === -1) return {
-          ok: false,
-          error: "Akun tidak ditemukan."
-        };
-
-        const currentHash = await hash(currentPassword);
-        if (users[idx].passwordHash !== currentHash) {
-          return {
-            ok: false,
-            error: "Kata sandi lama tidak sesuai."
-          };
-        }
-
-        const nextHash = await hash(newPassword);
-        const updatedUsers = [...users];
-        updatedUsers[idx] = {
-          ...updatedUsers[idx],
-          passwordHash: nextHash
-        };
-        localStorage.setItem(USERS_KEY, JSON.stringify(updatedUsers));
-
-        return {
-          ok: true
-        };
-      },
-      [user]
-  );
+  const changePassword = useCallback(async ({ currentPassword, newPassword }) => {
+    const res = await fetch("/api/account", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const body = await res.json().catch(() => ({}));
+    return res.ok ? { ok: true } : { ok: false, error: body.error || "Gagal mengubah sandi." };
+  }, []);
 
   const switchRole = useCallback(
     (newRoleData) => {
@@ -675,107 +624,24 @@ fetch("/api/auth/logout", { method: "POST" })
   );
 
   const deleteAccount = useCallback(
-    async ({
-        password
-      }) => {
-        if (!user) return {
-          ok: false,
-          error: "Belum login."
-        };
-        if (user.role === "admin") return {
-          ok: false,
-          error: "Akun admin tidak bisa dihapus."
-        };
+    async ({ password }) => {
+      const res = await fetch("/api/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: body.error || "Gagal menghapus akun." };
 
-        const found = readUsers().find((u) => u.email === user.email);
-        if (!found) return {
-          ok: false,
-          error: "Akun tidak ditemukan."
-        };
-        if (found.passwordHash !== (await hash(password || ""))) {
-          return {
-            ok: false,
-            error: "Kata sandi salah."
-          };
-        }
-
-        const email = found.email;
-        const scopedProfileKey = `reown_user_profile:${email}`;
-        const profile = readJson(scopedProfileKey, readJson("reown_user_profile", {}));
-        const ownProfile = (profile.ownerEmail || profile.email) === email;
-        const buyerNames = new Set([found.nama, ownProfile ? profile.name : null].filter(Boolean));
-        const storeNames = new Set([found.storeName, ownProfile ? profile.storeName : null].filter(Boolean));
-
-        const isBuyer = (o) => (o.buyerEmail ? o.buyerEmail === email : buyerNames.has(o.buyerName));
-        const isSeller = (o) => (o.storeId ? o.storeId === email : storeNames.has(o.storeName));
-
-        const orders = readJson("reown_orders", []);
-        const active = orders.filter(
-          (o) =>
-          (o.status === "Menunggu Konfirmasi" || o.status === "Dalam Proses") &&
-          (isBuyer(o) || isSeller(o))
-        );
-        if (active.length) {
-          return {
-            ok: false,
-            error: `Masih ada ${active.length} pesanan aktif. Selesaikan atau batalkan dulu.`,
-          };
-        }
-
-        const anonymize = (list) =>
-          list.map((o) => {
-            let n = o;
-            if (isBuyer(o)) n = {
-              ...n,
-              buyerName: "Akun dihapus",
-              buyerEmail: ""
-            };
-            if (isSeller(o)) n = {
-              ...n,
-              storeName: "Akun dihapus",
-              storeId: null
-            };
-            return n;
-          });
-        writeJson("reown_orders", anonymize(orders));
-        writeJson("reown_order_history", anonymize(readJson("reown_order_history", [])));
-
-        const PKEY = "reown:seller-products:v1";
-        const allProducts = readJson(PKEY, []);
-        const mineP = (p) => (p.storeId ? p.storeId === email : !!p.isSeller && storeNames.has(p.store));
-        const stocks = readJson("reown_product_stocks", {});
-        allProducts.filter(mineP).forEach((p) => delete stocks[String(p.id)]);
-        writeJson("reown_product_stocks", stocks);
-        writeJson(PKEY, allProducts.filter((p) => !mineP(p)));
-
-        const chat = readJson("reown_chat", {
-          chats: [],
-          messages: {}
-        });
-        const mineC = (c) => c.storeId === email || storeNames.has(c.storeId) || storeNames.has(c.storeName);
-        const gone = chat.chats.filter(mineC).map((c) => c.id);
-        writeJson("reown_chat", {
-          chats: chat.chats.filter((c) => !gone.includes(c.id)),
-          messages: Object.fromEntries(
-            Object.entries(chat.messages || {}).filter(([id]) => !gone.includes(id))
-          ),
-        });
-
-        try {
-          localStorage.removeItem(scopedProfileKey);
-        } catch {}
-        if (ownProfile) localStorage.removeItem("reown_user_profile");
-        clearAllUserSessionRecords(email);
-        clearUserSessionStorage();
-
-        writeJson(USERS_KEY, readUsers().filter((u) => u.email !== email));
-        setUser(null);
-        setActiveSessions([]);
-        return {
-          ok: true
-        };
-      },
-      [user]
+      clearAllUserSessionRecords(user?.email);
+      clearUserSessionStorage();
+      localStorage.removeItem(`reown_user_profile:${user?.email}`);
+      localStorage.removeItem("reown_user_profile");
+      setUser(null);
+      setActiveSessions([]);
+      return { ok: true };
+    },
+    [user]
   );
 
   const value = useMemo(
@@ -783,7 +649,7 @@ fetch("/api/auth/logout", { method: "POST" })
       user,
       adminUser,
       hydrated,
-      activeSessions,
+      activeSessions: serverSessions,
       register,
       login,
       adminLogin,
@@ -794,6 +660,7 @@ fetch("/api/auth/logout", { method: "POST" })
       changePassword,
       switchRole,
       deleteAccount,
+      loadSessions,
     }),
     [
       user,
@@ -810,6 +677,8 @@ fetch("/api/auth/logout", { method: "POST" })
       changePassword,
       switchRole,
       deleteAccount,
+      serverSessions, 
+      loadSessions,
     ]
   );
 

@@ -20,5 +20,8 @@ export async function POST(req) {
 
   await db.execute("UPDATE users SET password_hash = ? WHERE id = ?", [await bcrypt.hash(password, 12), id]);
   await db.execute("DELETE FROM password_resets WHERE user_id = ?", [id]);
+  await db.execute("DELETE FROM password_resets WHERE user_id = ?", [id]);
+  await db.execute("DELETE FROM user_sessions WHERE user_id = ?", [id]); // baris baru
+  return Response.json({ ok: true });
   return Response.json({ ok: true });
 }
