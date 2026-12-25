@@ -1,11 +1,8 @@
 import { useState } from 'react';
-import { useReport } from '@/app/pembeli/context/report';
-import { compressImage } from '@/lib/productHelper';
-import { submitReport } from '@/lib/admin/persist';
+import { compressImage } from '@/lib/productHelper';   
 
 export function useReportModal({ product, order, onClose }) {
-  const { addReport } = useReport();
-  
+
   const [reportReason, setReportReason] = useState('');
   const [reportDetail, setReportDetail] = useState('');
   const [evidenceImage, setEvidenceImage] = useState(null);
@@ -28,56 +25,40 @@ export function useReportModal({ product, order, onClose }) {
     setImagePreview(null);
   };
 
-  const handleSubmitReport = async (e) => {
-    e.preventDefault();
-    if (!reportReason) {
-      alert('Silakan pilih alasan pelaporan terlebih dahulu!');
-      return;
-    }
-
-        let evidenceUrl;
+const handleSubmitReport = async (e) => {
+  e.preventDefault();
+  if (!reportReason) return alert('Silakan pilih alasan pelaporan terlebih dahulu!');
+  try {
+    let evidence = null;
     if (evidenceImage) {
-      try {
-        evidenceUrl = await compressImage(evidenceImage, 800, 0.7);
-      } catch {}
+      const blob = await (await fetch(await compressImage(evidenceImage, 800, 0.7))).blob();
+      const form = new FormData();
+      form.append('file', blob, 'bukti.jpg');
+      const up = await fetch('/api/upload', { method: 'POST', body: form });
+      const d = await up.json().catch(() => ({}));
+      if (!up.ok) throw new Error(d.error || 'Gagal mengunggah foto.');
+      evidence = d.url;
     }
-    const sent = submitReport({
-      reportedEmail: targetData?.storeId || product?.storeId,
-      storeName: targetData?.storeName || targetData?.store || targetData?.merchant,
-      productId: isOrderReport ? order?.productId : product?.id,
-      orderId: order?.id,
-      category: reportReason,
-      detail: reportDetail.trim(),
-      evidenceUrl,
+    const res = await fetch('/api/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderCode: order?.id,
+        productId: product?.id,
+        productName: product?.name,
+        reason: reportReason,
+        detail: reportDetail,
+        evidence,
+      }),
     });
-    if (!sent.ok) {
-      alert(sent.error);
-      return;
-    }
-
-    const reportData = {
-      type: isOrderReport ? 'TRANSAKSI' : 'PRODUK',
-      orderId: order?.id || null,
-      product: product || { name: order?.productName || order?.name },
-      storeName: targetData?.storeName || targetData?.store || targetData?.merchant || "Toko Rescue Batam",
-      reason: reportReason,
-      detail: reportDetail,
-      image: evidenceImage,
-      createdAt: new Date().toISOString()
-    };
-
-    // Kirim laporan ke Context
-    if (addReport) {
-      addReport(reportData);
-    }
-
-    const targetTitle = isOrderReport 
-      ? `Pesanan #${order.id}` 
-      : `Produk "${product.name}"`;
-
-    alert(`Laporan masalah untuk ${targetTitle} berhasil dikirim ke Admin & Penjual!`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal mengirim laporan.');
+    alert('Laporan berhasil dikirim ke Admin.');
     onClose();
-  };
+  } catch (err) {
+    alert(err.message);
+  }
+};
 
   return {
     isOrderReport,

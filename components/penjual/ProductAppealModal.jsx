@@ -43,12 +43,12 @@ export default function ProductAppealModal({ product, reason, onClose, onSubmitt
     }
   };
 
-  const send = () => {
+  const send = async () => {
     if (message.trim().length < 10) {
       setError("Jelaskan alasanmu minimal 10 karakter.");
       return;
     }
-    const res = submitProductAppeal({
+    const res = await submitProductAppeal({
       productId: product.id,
       productName: product.name,
       message,

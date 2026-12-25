@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@/lib/auth";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { seedActivities, seedAppeals, seedProducts, seedReports, seedUsers } from "./data";
 import { SANCTION_LABEL } from "./labels";
@@ -7,7 +8,8 @@ import {
   ADMIN_STATE_KEY, SELLER_APPEALS_KEY, SELLER_PRODUCTS_KEY,
   notifySeller, pushAppealResult, pushSellerStatus,
   readAdminState, syncSellerProducts, writeAdminState, notifyUser,
-} from "./persist";
+} from "./persist"
+
 
 export const ADMIN = { name: "Admin", email: "admin@reown.org" };
 
@@ -24,40 +26,23 @@ export function useAdmin() {
 }
 
 export function AdminProvider({ children }) {
-  const [products, setProducts] = useState(seedProducts);
-  const [users, setUsers] = useState(seedUsers);
-  const [reports, setReports] = useState(seedReports);
-  const [appeals, setAppeals] = useState(seedAppeals);
+const [products, setProducts] = useState([]);
+const [users, setUsers] = useState([]);
+const [reports, setReports] = useState([]);
+const [appeals, setAppeals] = useState([]);
   const [activities, setActivities] = useState(seedActivities);
   const [toast, setToast] = useState(null);
   const [hydrated, setHydrated] = useState(false);
   const timer = useRef(null);
 
-  // Muat dari localStorage, lalu dengarkan perubahan dari tab lain (mis. banding dari halaman login)
-  useEffect(() => {
-    const load = () => {
-      syncSellerProducts();
-      const s = readAdminState();
-      setProducts(s.products);
-      setUsers(s.users);
-      setReports(s.reports);
-      setAppeals(s.appeals);
-      setActivities(s.activities);
-    };
-    load();
-    setHydrated(true);
-    const onStorage = (e) => {
-      if (e.key === ADMIN_STATE_KEY || e.key === SELLER_PRODUCTS_KEY || e.key === SELLER_APPEALS_KEY) load();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
-  // Simpan setiap perubahan (hanya setelah data dimuat, supaya seed tidak menimpa data tersimpan)
-  useEffect(() => {
-    if (!hydrated) return;
-    writeAdminState({ products, users, reports, appeals, activities });
-  }, [hydrated, products, users, reports, appeals, activities]);
+const { adminUser } = useAuth();
+const load = async () => {
+  const res = await fetch("/api/admin/laporan", { cache: "no-store" });
+  if (!res.ok) return;
+  const d = await res.json();
+  setUsers(d.users); setProducts(d.products); setReports(d.reports); setAppeals(d.appeals);
+};
+useEffect(() => { load(); }, [adminUser]);
 
   const notify = (msg) => {
     setToast(msg);
@@ -160,92 +145,17 @@ export function AdminProvider({ children }) {
     notify("Produk dipulihkan.");
   };
 
-  /* ---------- laporan ---------- */
-  const startReview = (reportId) =>
-    setReports((prev) => prev.map((r) => (r.id === reportId && r.status === "baru" ? { ...r, status: "diproses" } : r)));
-
-  const acceptReport = (id, sanction, note) => {
-    const r = reports.find((x) => x.id === id);
-    if (!r || r.status === "selesai") return;
-    const reason = note || r.category;
-    if (sanction === "turunkan_produk" && r.productId) removeProducts((p) => p.id === r.productId, r.category, "laporan");
-    if (sanction === "peringatan") applyUserStatus(r.reportedUserId, "peringatan", reason);
-    if (sanction === "suspend") applyUserStatus(r.reportedUserId, "suspend", reason, 7); // suspend dari laporan: 7 hari
-    if (sanction === "ban") applyUserStatus(r.reportedUserId, "banned", reason);
-    setReports((prev) =>
-      prev.map((x) =>
-        x.id === id ? { ...x, status: "selesai", outcome: "diterima", sanction, adminNote: note, handledAt: nowISO() } : x,
-      ),
-    );
-    log(`Admin menerima laporan terhadap @${handle(r.reportedUserId)} (${SANCTION_LABEL[sanction]})`, "/admin/laporan", { reportId: id, userId: r.reportedUserId, productId: r.productId }, note);
-    notifyUser({
-      email: getUser(r.reporterId)?.email,
-      title: "Laporanmu Diterima",
-      message: `Admin menindaklanjuti laporanmu terhadap @${handle(r.reportedUserId)}. Terima kasih sudah membantu.`,
-      type: "success",
-      link: "/pembeli/beranda",
-    });
-    notifyUser({
-      email: getUser(r.reportedUserId)?.email,
-      title: "Ada Tindakan pada Akunmu",
-      message: `Laporan terhadap akunmu diterima. Tindakan: ${SANCTION_LABEL[sanction]}.`,
-      type: "warning",
-      link: "/penjual/kelola-produk?status=admin_takedown",
-    });
-    mailUser(r.reportedUserId, sanction === "ban" ? "pemblokiran akun" : sanction === "suspend" ? "suspend akun" : "peringatan");
-    notify("Laporan diterima. Sanksi diterapkan.");
-  };
-
-  const rejectReport = (id, note) => {
-    const r = reports.find((x) => x.id === id);
-    if (!r || r.status === "selesai") return;
-    setReports((prev) =>
-      prev.map((x) =>
-        x.id === id ? { ...x, status: "selesai", outcome: "ditolak", adminNote: note, handledAt: nowISO() } : x,
-      ),
-    );
-    log(`Admin menolak laporan terhadap @${handle(r.reportedUserId)}`, "/admin/laporan", { reportId: id, userId: r.reportedUserId, productId: r.productId }, note);
-    notifyUser({
-      email: getUser(r.reporterId)?.email,
-      title: "Laporanmu Ditolak",
-      message: note ? `Laporanmu tidak ditindak. Catatan admin: ${note}` : "Laporanmu tidak ditindak oleh admin.",
-      type: "info",
-      link: "/pembeli/beranda",
-    });
-    notify("Laporan ditolak.");
-  };
-
-  /* ---------- banding ---------- */
-  const acceptAppeal = (id, note) => {
-    const a = appeals.find((x) => x.id === id);
-    if (!a || a.status !== "menunggu") return;
-    if (a.productId) {
-      const prod = getProduct(a.productId);
-      setProducts((prev) => prev.map((p) => (p.id === a.productId ? { ...p, status: "aktif", removal: undefined } : p)));
-      if (prod) pushSellerStatus(prod, false);
-      if (pushAppealResult(a.id, "diterima", note)) {
-        notifySeller({ email: getUser(a.userId)?.email, title: "Banding Diterima", message: `Produkmu “${prod?.name ?? ""}” dipulihkan dan tampil lagi di katalog.`, type: "success" });
-      }
-    } else {
-      applyUserStatus(a.userId, "aktif", "");
-    }
-    setAppeals((prev) => prev.map((x) => (x.id === id ? { ...x, status: "diterima", adminNote: note, handledAt: nowISO() } : x)));
-    log(`Admin menerima banding dari @${handle(a.userId)}`, "/admin/laporan", { appealId: id, userId: a.userId, productId: a.productId }, note);
-    mailUser(a.userId, "hasil banding (diterima)");
-    notify("Banding diterima. Pemulihan dilakukan.");
-  };
-
-  const rejectAppeal = (id, note) => {
-    const a = appeals.find((x) => x.id === id);
-    if (!a || a.status !== "menunggu") return;
-    setAppeals((prev) => prev.map((x) => (x.id === id ? { ...x, status: "ditolak", adminNote: note, handledAt: nowISO() } : x)));
-        if (a.productId && pushAppealResult(a.id, "ditolak", note)) {
-      notifySeller({ email: getUser(a.userId)?.email,title: "Banding Ditolak", message: `Banding untuk “${getProduct(a.productId)?.name ?? "produkmu"}” ditolak. Sanksi tetap berlaku.`, type: "info" });
-    }
-    log(`Admin menolak banding dari @${handle(a.userId)}`, "/admin/laporan", { appealId: id, userId: a.userId, productId: a.productId }, note);
-    mailUser(a.userId, "hasil banding (ditolak)");
-    notify("Banding ditolak. Sanksi tetap berlaku.");
-  };
+const decide = async (body, ok) => {
+  const res = await fetch("/api/admin/laporan", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await res.json().catch(() => ({}));
+  await load();
+  if (ok) notify(res.ok ? ok : d.error || "Gagal menyimpan.");
+};
+const startReview = (id) => decide({ id, action: "review" });
+const acceptReport = (id, sanction, note) => decide({ id, action: "terima", sanction, note }, "Laporan diterima.");
+const rejectReport = (id, note) => decide({ id, action: "tolak", note }, "Laporan ditolak.");
+const acceptAppeal = (id, note) => decide({ id, action: "terima", note }, "Banding diterima.");
+const rejectAppeal = (id, note) => decide({ id, action: "tolak", note }, "Banding ditolak.");
 
   /* ---------- pengguna ---------- */
   const changeUserStatus = (id, status, reason, days = 0) => {
