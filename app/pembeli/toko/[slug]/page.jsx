@@ -1,11 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { MapPin, Phone, Package, ArrowLeft, Store, Search } from 'lucide-react';
-
-// Import data produk untuk mensimulasikan daftar produk milik toko ini
-import { products } from '@/lib/pembeli/productsData';
+import { useStoreProducts } from '@/lib/pembeli/useStoreProducts';
 
 // Import context keranjang
 import { useCart } from '@/app/pembeli/context/cart';
@@ -14,6 +12,8 @@ import { useCart } from '@/app/pembeli/context/cart';
 import ProductCard from '@/components/pembeli/ProductCard';
 import ProductDetail from '@/components/pembeli/ProductDetail';
 import ReportModal from '@/components/pembeli/ReportModal';
+import { FaWhatsapp, FaLocationDot } from 'react-icons/fa6';
+import StoreActions from '@/components/pembeli/StoreActions';
 
 export default function StoreDetailPage() {
   const params = useParams();
@@ -22,23 +22,17 @@ export default function StoreDetailPage() {
 
   // Ambil slug dari URL (misal: "REOWN%20MERCHANT" -> "REOWN MERCHANT")
   const rawSlug = params?.slug ? decodeURIComponent(params.slug) : "REOWN MERCHANT";
-
-  // Dummy / Data detail toko berdasarkan slug
+  const { saved, storeProducts } = useStoreProducts(rawSlug);
   const storeInfo = {
-    name: rawSlug,
-    bannerUrl: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80",
-    logoUrl: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=300&q=80",
-    address: "Jl. Ahmad Yani, Batam Centre, Kota Batam",
-    phone: "0812-3456-7890",
-    description: "Menyediakan aneka produk makanan rescue berkualitas tinggi dan masih layak konsumsi dengan harga sangat terjangkau."
+    name: saved?.name || rawSlug,
+    bannerUrl: saved?.banner,
+    logoUrl: saved?.avatar || "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=300&q=80",
+    address: saved?.address,
+    phone: saved?.phone,
+    description: saved?.bio,
+    lat: saved?.lat,
+    lng: saved?.lng,
   };
-
-  // Filter produk yang dimiliki oleh toko ini
-  const storeProducts = products.filter(item => {
-    const itemStore = (item.store || item.merchant || "").toLowerCase();
-    return itemStore.includes(rawSlug.toLowerCase()) || rawSlug.toLowerCase().includes("toko") || true; 
-    // Fallback `true` disiapkan agar semua produk tetap tampil untuk demo UI jika data mock terbatas
-  });
 
   // State
   const [activeStorePopover, setActiveStorePopover] = useState(null);
@@ -60,7 +54,6 @@ export default function StoreDetailPage() {
   return (
     <div className="relative overflow-x-clip" style={{ backgroundColor: '#FFF7E9', minHeight: '100vh', margin: 0, paddingTop: '90px', paddingBottom: '60px', fontFamily: 'Inter, sans-serif' }}>
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(#E4CFB2_1.3px,transparent_1.3px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_72%)]" />
         <div className="float-slow absolute -left-40 top-24 h-96 w-96 rounded-full bg-[#FFD3AE]/50 blur-3xl" />
         <div className="float-slow absolute -right-32 top-[60%] h-[28rem] w-[28rem] rounded-full bg-[#CFE3B4]/50 blur-3xl" style={{ animationDelay: '-3s' }} />
       </div>
@@ -93,131 +86,48 @@ export default function StoreDetailPage() {
       </div>
 
       {/* CONTAINER UTAMA CARD TOKO */}
-      <div style={{ padding: '0 40px', marginBottom: '35px', position: 'relative', zIndex: 1 }}>
-        <div style={{
-          backgroundColor: '#FFF',
-          borderRadius: '24px',
-          overflow: 'hidden',
-          boxShadow: '0 6px 20px rgba(0,0,0,0.06)',
-          border: '1px solid rgba(0,0,0,0.05)'
-        }}>
-          
-          {/* 1. BANNER TOKO (Sesuai area abu-abu di wireframe) */}
-          <div style={{
-            height: '200px',
-            width: '100%',
-            backgroundColor: '#D1D5DB', // Warna fallback abu-abu seperti di wireframe
-            backgroundImage: `url(${storeInfo.bannerUrl})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            position: 'relative'
-          }} />
-
-          {/* 2. AREA INFO & FOTO PROFIL LINGKARAN OVERLAPPING */}
-          <div style={{
-            padding: '0 35px 30px 35px',
-            position: 'relative',
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '30px',
-            alignItems: 'flex-start'
-          }}>
-
-            {/* FOTO PROFIL LINGKARAN */}
-            <div style={{
-              width: '150px',
-              height: '150px',
-              borderRadius: '50%',
-              backgroundColor: '#E5E7EB',
-              border: '5px solid #FFF',
-              boxShadow: '0 8px 20px rgba(0,0,0,0.15)',
-              marginTop: '-75px', // Membuat profil menumpuk ke atas di banner
-              overflow: 'hidden',
-              flexShrink: 0,
-              zIndex: 2
-            }}>
-              <img
-                src={storeInfo.logoUrl}
-                alt={storeInfo.name}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = 'https://via.placeholder.com/150?text=Toko';
-                }}
-              />
-            </div>
-
-            {/* DETAIL TOKO (SESUAI HIRARKI WIREFRAME) */}
-            <div style={{ flex: 1, paddingTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '260px' }}>
-              
-              <span style={{
-                fontSize: '12px',
-                fontWeight: 'bold',
-                color: '#D95A36',
-                textTransform: 'uppercase',
-                letterSpacing: '1px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}>
-                <Store size={14} /> Detail Toko
-              </span>
-
-              {/* Nama Toko */}
-              <h1 style={{
-                margin: 0,
-                fontSize: '28px',
-                fontFamily: 'Fraunces, serif',
-                fontWeight: '700',
-                color: '#1A1A1A'
-              }}>
-                {storeInfo.name}
-              </h1>
-
-              {/* Jumlah Produk Tersedia */}
-              <p style={{
-                margin: '2px 0 6px 0',
-                fontSize: '13px',
-                color: '#555',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontWeight: '500'
-              }}>
-                <Package size={15} color="#D95A36" /> Produk Tersedia: <strong style={{ color: '#D95A36' }}>{storeProducts.length} Produk</strong>
-              </p>
-
-              {/* Alamat */}
-              <p style={{
-                margin: 0,
-                fontSize: '13px',
-                color: '#666',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}>
-                <MapPin size={15} color="#D95A36" /> {storeInfo.address}
-              </p>
-
-              {/* No HP / Kontak */}
-              <p style={{
-                margin: 0,
-                fontSize: '13px',
-                color: '#666',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}>
-                <Phone size={15} color="#D95A36" /> No. HP: <strong>{storeInfo.phone}</strong>
-              </p>
-
-              {/* Deskripsi Singkat */}
-              <p style={{ margin: '8px 0 0 0', fontSize: '13px', color: '#777', lineHeight: '1.5' }}>
-                {storeInfo.description}
-              </p>
-            </div>
+      <div className="relative z-[1] mb-8 px-10">
+        <div className="relative overflow-hidden rounded-3xl border border-[#EBD3B5] bg-white shadow-[0_18px_45px_rgba(122,62,25,0.22)]">
+          {/* Kanopi */}
+          <div aria-hidden>
+            <div className="h-[60px]" style={{ background: 'repeating-linear-gradient(90deg, #D85834 0 48px, #FFF0C9 48px 96px)' }} />
+            <div className="h-6" style={{
+              background: 'radial-gradient(circle at 24px 0, #D85834 23px, transparent 24px) 0 0 / 96px 24px repeat-x, ' +
+                'radial-gradient(circle at 24px 0, #FFF0C9 23px, transparent 24px) 48px 0 / 96px 24px repeat-x'
+            }} />
           </div>
 
+          <div className="flex flex-wrap items-start gap-10 px-12 pb-12">
+            <img
+              src={storeInfo.logoUrl}
+              alt={storeInfo.name}
+              className="relative -mt-16 h-40 w-40 shrink-0 rounded-full border-[5px] border-white object-cover shadow-lg shrink-0 rounded-full border-[5px] border-white object-cover shadow-lg"
+            />
+
+            <div className="	min-w-[240px] flex-1 space-y-2 pt-6">
+              <h1 className="m-0 text-2xl font-bold text-[#1A1A1A]" style={{ fontFamily: 'Fraunces, serif' }}>
+                {storeInfo.name}
+              </h1>
+              <p className="mt-1 flex items-center gap-1.5 text-[13px] text-stone-600">
+                <Package size={14} color="#D95A36" /> <strong className="text-[#D95A36]">{storeProducts.length}</strong> produk tersedia
+              </p>
+              {storeInfo.address && (
+                <p className="mt-1 flex items-center gap-1.5 text-[13px] text-stone-600">
+                  <MapPin size={14} color="#D95A36" /> {storeInfo.address}
+                </p>
+              )}
+              {storeInfo.phone && (
+                <p className="mt-1 flex items-center gap-1.5 text-[13px] text-stone-600">
+                  <Phone size={14} color="#D95A36" /> {storeInfo.phone}
+                </p>
+              )}
+              {storeInfo.description && (
+                <p className="mt-2 text-[13px] leading-relaxed text-stone-500">{storeInfo.description}</p>
+              )}
+            </div>
+
+      <StoreActions phone={storeInfo.phone} address={storeInfo.address} />
+          </div>
         </div>
       </div>
 

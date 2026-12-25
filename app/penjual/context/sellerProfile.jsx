@@ -42,6 +42,7 @@ export function SellerProfileProvider({ children }) {
 
     const nextSeller = {
       email: user.email,
+      showLocation: !!store.showLocation,
       storeName:
         store.storeName ??
         saved?.storeName ??
@@ -56,6 +57,9 @@ export function SellerProfileProvider({ children }) {
       storeAnchorLng: store.storeAnchorLng ?? saved?.storeAnchorLng ?? null,
       storeLat: store.storeLat ?? saved?.storeLat ?? null,
       storeLng: store.storeLng ?? saved?.storeLng ?? null,
+      storeBanner: store.storeBanner ?? "",
+      showPhone: !!store.showPhone,
+      showAddress: !!store.showAddress,
       sellerSetupCompleted: Boolean(
         store.sellerSetupCompleted ?? saved?.sellerSetupCompleted
       ),
@@ -112,10 +116,12 @@ export function SellerProfileProvider({ children }) {
 
       setSellerProfile(nextStore);
       saveProfile(user.email, "penjual", {
+        showLocation: nextStore.showLocation,
         nama: nextStore.storeName, telepon: nextStore.storePhone, alamat: nextStore.storeAddress,
         bio: nextStore.storeBio, avatar: nextStore.storeLogo,
         lat: nextStore.storeLat, lng: nextStore.storeLng,
         anchorLat: nextStore.storeAnchorLat, anchorLng: nextStore.storeAnchorLng,
+        banner: nextStore.storeBanner, showPhone: nextStore.showPhone, showAddress: nextStore.showAddress,
       });
       setHasSellerIdentity(isSellerIdentityComplete(nextStore, merged?.buyer || {}));
 

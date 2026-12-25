@@ -16,6 +16,8 @@ import {
 import { geocodeAddressToCoord } from "@/lib/penjual/geocodeAddress";
 import EditAvatarCropModal from "@/components/profil/edit/EditAvatarCropModal";
 import SellerStoreForm from "@/components/profil/edit/SellerProfileForm";
+import Link from "next/link";
+import { askConfirm } from "@/components/ui/askConfirm";
 
 const DEFAULT_AVATAR =
   "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80";
@@ -133,6 +135,7 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
     setSelectedImageForCrop(null);
     setCrop(undefined);
     setCompletedCrop(null);
+    
 
     setForm({
       email: accountEmail,
@@ -141,6 +144,10 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
       storePhone: initialStorePhone,
       storeAddress: initialStoreAddress,
       storeLogo: initialStoreLogo,
+      storeBanner: sellerProfile.storeBanner || "",
+      showPhone: !!sellerProfile.showPhone,
+      showAddress: !!sellerProfile.showAddress,
+      showLocation: !!sellerProfile.showLocation,
     });
 
     let active = true;
@@ -261,7 +268,7 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
 
   if (!isOpen && !toastMessage && !selectedImageForCrop) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
 
@@ -281,7 +288,7 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
     }
 
     const finalPin = clampToStoreRadius(anchor, pin, STORE_RADIUS_LIMIT_M);
-
+    if (!(await askConfirm("Simpan perubahan profil toko?"))) return;
     updateSellerProfile(
       {
         storeName: trimmedStoreName,
@@ -294,6 +301,10 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
         storeLat: finalPin.lat,
         storeLng: finalPin.lng,
         sellerSetupCompleted: true,
+        storeBanner: form.storeBanner,
+        showPhone: form.showPhone,
+        showAddress: form.showAddress,
+        showLocation: form.showLocation,
       },
       { syncProducts: true, activateSeller: true }
     );
@@ -384,6 +395,13 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
               </div>
 
               <div className="pt-4">
+                <Link
+                  href="/penjual/toko"
+                  onClick={onClose}
+                  className="mb-2 block rounded-full border border-[#D85834] bg-white px-5 py-3 text-center text-sm font-bold text-[#D85834] hover:bg-[#FBE9E2]"
+                >
+                  Lihat Tampilan Toko
+                </Link>
                 <button
                   type="submit"
                   className={`flex w-full items-center justify-center gap-2 rounded-full bg-stone-900 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#D85834] ${focusRing}`}

@@ -27,18 +27,21 @@ export async function PUT(req) {
   if (!nama) return Response.json({ error: "Nama wajib diisi." }, { status: 400 });
 
   // hanya terima foto hasil /api/upload
-  const avatar = /^\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(b.avatar) ? b.avatar : null;
+  const upload = (v) => (/^\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(v) ? v : null);
+  const avatar = upload(b.avatar);
 
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
     await conn.execute(
-      "INSERT INTO user_profiles (user_id, role, nama, telepon, alamat, bio, avatar, lat, lng, anchor_lat, anchor_lng) " +
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS n " +
+      "INSERT INTO user_profiles (user_id, role, nama, telepon, alamat, bio, avatar, lat, lng, anchor_lat, anchor_lng, banner, show_phone, show_address) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS n " +
         "ON DUPLICATE KEY UPDATE nama = n.nama, telepon = n.telepon, alamat = n.alamat, bio = n.bio, " +
-        "avatar = n.avatar, lat = n.lat, lng = n.lng, anchor_lat = n.anchor_lat, anchor_lng = n.anchor_lng",
+        "avatar = n.avatar, lat = n.lat, lng = n.lng, anchor_lat = n.anchor_lat, anchor_lng = n.anchor_lng, " +
+        "banner = n.banner, show_phone = n.show_phone, show_address = n.show_address",
       [user.id, b.role, nama, text(b.telepon, 20), text(b.alamat, 255), text(b.bio, 220), avatar,
-       coord(b.lat, 90), coord(b.lng, 180), coord(b.anchorLat, 90), coord(b.anchorLng, 180)]
+       coord(b.lat, 90), coord(b.lng, 180), coord(b.anchorLat, 90), coord(b.anchorLng, 180),
+       upload(b.banner), b.showPhone === true ? 1 : 0, b.showAddress === true ? 1 : 0]
     );
     if (b.role === "penjual") {
       await conn.execute("UPDATE users SET store_name = ? WHERE id = ?", [nama, user.id]);

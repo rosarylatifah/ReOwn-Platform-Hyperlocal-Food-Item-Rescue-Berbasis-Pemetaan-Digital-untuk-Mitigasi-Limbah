@@ -3,6 +3,7 @@
 import React from "react";
 import dynamic from "next/dynamic";
 import { Camera, Lock, Mail, Phone, Store, MapPin } from "lucide-react";
+import StoreDisplayFields from "@/components/profil/edit/StoreDisplayFields";
 
 const StoreRadiusMap = dynamic(() => import("@/components/penjual/StoreRadiusMap"), {
   ssr: false,
@@ -142,6 +143,8 @@ export default function SellerStoreForm({
           className={inputClass}
         />
       </div>
+
+      <StoreDisplayFields form={form} setForm={setForm} />
 
       <div>
         <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-stone-800">
