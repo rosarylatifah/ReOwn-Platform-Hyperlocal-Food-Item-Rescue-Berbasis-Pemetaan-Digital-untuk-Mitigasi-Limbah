@@ -1,11 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useOrders } from "@/lib/ordersStore";
-import { getSharedProducts } from "@/lib/productHelper";
+import { getSharedProducts, refreshProducts, PRODUCTS_UPDATED_EVENT } from "@/lib/productHelper";
+import { useAuth } from "@/lib/auth";
 
 const CartContext = createContext();
-const CART_KEY = "reown_cart";
 
 const toPayload = (item) => ({
   productId: item.id,
@@ -13,74 +13,101 @@ const toPayload = (item) => ({
   deliveryOption: item.deliveryOption,
 });
 
+const fetchCart = () =>
+  fetch("/api/cart", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
+
 export function CartProvider({ children }) {
-  const [cart, setCart] = useState([]);
+  const [rows, setRows] = useState([]);
+  const [version, setVersion] = useState(0);
+  const rowsRef = useRef([]);
+  const queue = useRef(Promise.resolve());
+  const email = useAuth().user?.email;
   const { orders, placeOrders, cancelOrder: cancelOrderInStore } = useOrders();
 
+  const apply = (next) => {
+    rowsRef.current = next;
+    setRows(next);
+  };
+
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(CART_KEY);
-      if (saved) setCart(JSON.parse(saved));
-    } catch (e) {
-      console.error(e);
-    }
+    const bump = () => setVersion((v) => v + 1);
+    window.addEventListener(PRODUCTS_UPDATED_EVENT, bump);
+    return () => window.removeEventListener(PRODUCTS_UPDATED_EVENT, bump);
   }, []);
 
-  const updateCart = (fn) =>
-    setCart((prev) => {
-      const next = fn(prev);
-      try {
-        localStorage.setItem(CART_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+  useEffect(() => {
+    apply([]);
+    if (!email) return;
+    let active = true;
+    fetchCart().then((d) => active && d && apply(d.items)).catch(() => {});
+    refreshProducts();
+    return () => { active = false; };
+  }, [email]);
 
-  // Stok terbaru dari database (sudah dikurangi pesanan yang masuk)
+  const save = (url, options) => {
+    queue.current = queue.current.then(async () => {
+      const res = await fetch(url, options);
+      if (res.ok) return;
+      alert((await res.json().catch(() => ({}))).error || "Gagal menyimpan keranjang.");
+      const d = await fetchCart();
+      if (d) apply(d.items);
+    }).catch(() => {});
+  };
+
+  const put = (row) => {
+    const list = rowsRef.current;
+    apply(list.some((r) => r.productId === row.productId)
+      ? list.map((r) => (r.productId === row.productId ? row : r))
+      : [row, ...list]);
+    save("/api/cart", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(row) });
+  };
+
+  const findRow = (id) => rowsRef.current.find((r) => r.productId === Number(id));
+
+  const cart = useMemo(
+    () => rows.flatMap((r) => {
+      const p = getSharedProducts().find((x) => Number(x.id) === r.productId);
+      return p
+        ? [{ ...p, quantity: r.quantity, deliveryOption: r.deliveryOption,
+             price: p.price || p.totalPrice, totalPrice: p.totalPrice || p.price }]
+        : [];
+    }),
+    [rows, version]
+  );
+
   const getProductStock = (product) => {
     const fresh = getSharedProducts().find((p) => String(p.id) === String(product.id));
     return fresh ? Number(fresh.stock) || 0 : Number(product.stock) || 0;
   };
 
   const addToCart = (product, quantity = 1) => {
-    const currentStock = getProductStock(product);
-    const inCart = cart.find((i) => String(i.id) === String(product.id));
-    if ((inCart ? inCart.quantity : 0) + quantity > currentStock) {
-      alert(`Maaf, sisa stok toko ini tidak mencukupi! Stok tersedia: ${currentStock}`);
+    const current = findRow(product.id);
+    const next = (current?.quantity || 0) + quantity;
+    const stock = getProductStock(product);
+    if (next < 1) return false;
+    if (quantity > 0 && next > stock) {
+      alert(`Maaf, sisa stok toko ini tidak mencukupi! Stok tersedia: ${stock}`);
       return false;
     }
-    updateCart((prev) => {
-      const i = prev.findIndex((x) => String(x.id) === String(product.id));
-      if (i > -1) {
-        const copy = [...prev];
-        copy[i] = { ...copy[i], quantity: copy[i].quantity + quantity };
-        return copy;
-      }
-      return [
-        {
-          ...product,
-          quantity,
-          deliveryOption: product.deliveryOption || "Ambil di Tempat",
-          price: product.price || product.totalPrice,
-          totalPrice: product.totalPrice || product.price,
-        },
-        ...prev,
-      ];
+    put({
+      productId: Number(product.id),
+      quantity: next,
+      deliveryOption: current?.deliveryOption || product.deliveryOption || "Ambil di Tempat",
     });
     return true;
   };
 
-  const getItemQuantityInCart = (productId) => {
-    const item = cart.find((i) => String(i.id) === String(productId));
-    return item ? item.quantity : 0;
+  const getItemQuantityInCart = (productId) => findRow(productId)?.quantity || 0;
+
+  const updateDeliveryOption = (id, option) => {
+    const row = findRow(id);
+    if (row) put({ ...row, deliveryOption: option });
   };
 
-  const updateDeliveryOption = (id, option) =>
-    updateCart((prev) =>
-      prev.map((item) => (String(item.id) === String(id) ? { ...item, deliveryOption: option } : item))
-    );
-
-  const removeFromCart = (id) => updateCart((prev) => prev.filter((item) => String(item.id) !== String(id)));
-
+  const removeFromCart = (id) => {
+    apply(rowsRef.current.filter((r) => r.productId !== Number(id)));
+    save(`/api/cart?productId=${Number(id)}`, { method: "DELETE" });
+  };
   const sendRequest = async (item, onSent) => {
     if (!window.confirm(`Kirim permintaan rescue untuk "${item.name}" dengan opsi "${item.deliveryOption}"?`)) {
       return false;
@@ -104,8 +131,7 @@ export function CartProvider({ children }) {
       alert(res.error);
       return false;
     }
-    const ids = items.map((i) => String(i.id));
-    updateCart((prev) => prev.filter((i) => !ids.includes(String(i.id))));
+    items.forEach((i) => removeFromCart(i.id));
     if (onSent) onSent(res.orders);
     alert(`${items.length} permintaan rescue berhasil dikirim!`);
     return true;
