@@ -58,6 +58,21 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
     return () => clearTimeout(timer);
   }, [ui.highlightedMsgId]);
 
+  const [lockedId, setLockedId] = useState(null);
+useEffect(() => {
+  const id = ui.activeChatId;
+  if (!isOpen || !id) return;
+  const check = () =>
+    fetch(`/api/chats/${id}/lock`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setLockedId(d.locked ? id : null))
+      .catch(() => {});
+  check();
+  const t = setInterval(check, 15000);
+  return () => clearInterval(t);
+}, [ui.activeChatId, isOpen]);
+const isLocked = Boolean(ui.activeChatId) && lockedId === ui.activeChatId;
+
   if (!isOpen) return null;
 
   const {
@@ -191,7 +206,7 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
                     </button>
                     {headerMenuOpen && (
                       <div style={{ position: "absolute", top: "34px", right: 0, width: "152px", backgroundColor: "#FFF", borderRadius: "12px", boxShadow: "0 10px 24px rgba(0,0,0,0.16)", border: "1px solid #EFEFEF", overflow: "hidden", zIndex: 1200 }}>
-                        <button type="button" style={menuItem} onClick={() => { setHeaderMenuOpen(false); ui.setReportTarget({ type: "user", chatId: activeChatId, chatTitle }); }}><Flag size={14} color="#D95A36" /> Report</button>
+                        {!isLocked && (<button type="button" style={menuItem} onClick={() => { setHeaderMenuOpen(false); ui.setReportTarget({ type: "user", chatId: activeChatId, chatTitle }); }}><Flag size={14} color="#D95A36" /> Report</button>)}
                         {blockedByMe ? (
                           <button type="button" style={{ ...menuItem, color: "#059669" }} onClick={() => { setHeaderMenuOpen(false); ui.openBlockOrUnblockModal({ chatId: activeChatId, chatTitle }); }}><Unlock size={14} color="#059669" /> Buka Blokir</button>
                         ) : (
@@ -327,9 +342,9 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
               <div onClick={ui.closeActionMenu} style={{ position: "absolute", inset: 0, zIndex: 1150, backgroundColor: "rgba(0,0,0,0.2)" }}>
                 <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", bottom: "68px", right: "16px", width: "175px", backgroundColor: "#FFF", borderRadius: "12px", boxShadow: "0 10px 25px rgba(0,0,0,0.2)", border: "1px solid #EFEFEF", overflow: "hidden" }}>
                   <button type="button" style={menuItem} onClick={() => ui.enterSelectModeWith(actionMenuMsg.msg.id)}><CheckSquare size={14} color="#D95A36" /> Pilih Pesan</button>
-                  {canEditText(actionMenuMsg.msg) && <button type="button" style={menuItem} onClick={() => ui.startEditMessage(actionMenuMsg.msg)}><Pencil size={14} color="#D95A36" /> Edit Pesan</button>}
+                  {!isLocked && canEditText(actionMenuMsg.msg) && <button type="button" style={menuItem} onClick={() => ui.startEditMessage(actionMenuMsg.msg)}><Pencil size={14} color="#D95A36" /> Edit Pesan</button>}
                   {actionMenuMsg.msg.text && <button type="button" style={menuItem} onClick={() => ui.handleCopyText(actionMenuMsg.msg.text)}><Copy size={14} color="#D95A36" /> Salin Teks</button>}
-                  <button type="button" style={menuItem} onClick={() => { ui.closeActionMenu(); ui.setReportTarget({ type: "message", chatId: activeChatId, chatTitle, msg: actionMenuMsg.msg }); }}><Flag size={14} color="#D95A36" /> Report Pesan</button>
+                  {!isLocked && (<button type="button" style={menuItem} onClick={() => { ui.closeActionMenu(); ui.setReportTarget({ type: "message", chatId: activeChatId, chatTitle, msg: actionMenuMsg.msg }); }}><Flag size={14} color="#D95A36" /> Report Pesan</button>)}
                   <button type="button" style={{ ...menuItem, color: "#B91C1C" }} onClick={() => ui.promptDeleteSingle(actionMenuMsg.msg)}><Trash2 size={14} color="#B91C1C" /> Hapus Pesan</button>
                 </div>
               </div>
@@ -376,7 +391,7 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
               unblockTarget={ui.unblockTarget} closeUnblockModal={() => ui.setUnblockTarget(null)} onConfirmUnblock={ui.handleConfirmUnblock}
             />
 
-            {!isCurrentChatBlocked && ui.draftImage && (
+            {!isLocked && !isCurrentChatBlocked && ui.draftImage && (
               <div style={{ padding: "8px 14px", borderTop: "1px solid #F0F0F0", backgroundColor: "#FFF8F6", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexShrink: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
                   <img src={ui.draftImage} alt="Preview" style={{ width: "38px", height: "38px", borderRadius: "8px", objectFit: "cover", backgroundColor: "#FFF" }} />
@@ -389,7 +404,7 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
               </div>
             )}
 
-            {!isCurrentChatBlocked && ui.showAttachmentMenu && (
+            {!isLocked && !isCurrentChatBlocked && ui.showAttachmentMenu && (
               <div style={{ position: "absolute", left: "14px", bottom: "58px", backgroundColor: "#FFF", borderRadius: "12px", boxShadow: "0 6px 20px rgba(0,0,0,0.15)", border: "1px solid #F0F0F0", overflow: "hidden", zIndex: 2 }}>
                 <button type="button" style={menuItem} onClick={() => ui.fileInputRef.current?.click()}><ImageIcon size={15} color="#D95A36" /> Gambar (PNG, JPG, JPEG, dll.)</button>
                 <button type="button" style={menuItem} onClick={() => ui.handleSelectLocationOption("instant")} disabled={ui.sendingLocation}><MapPin size={15} color="#D95A36" /> {ui.sendingLocation ? "Mengambil lokasi..." : "Lokasi Langsung"}</button>
@@ -398,7 +413,7 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
             )}
             <input ref={ui.fileInputRef} type="file" accept="image/*" onChange={ui.handleImageUpload} disabled={isCurrentChatBlocked} style={{ display: "none" }} />
 
-            {ui.offeredProduct && (
+            {!isLocked && ui.offeredProduct && (
               <div style={{ padding: "10px 14px", borderTop: "1px solid #FED7AA", backgroundColor: "#FFF8F6", flexShrink: 0 }}>
                 <p style={{ margin: "0 0 8px", fontSize: "11px", fontWeight: 700, color: "#9A3412" }}>Kirim produk ini ke penjual?</p>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -417,7 +432,13 @@ export default function ChatPopover({ isOpen, onClose, externalActiveChatId, onC
               </div>
             )}
 
-            {blockedByMe ? (
+{isLocked ? (
+  <div style={{ padding: "12px 14px", borderTop: "1px solid #FECACA", backgroundColor: "#FEF2F2", textAlign: "center", flexShrink: 0 }}>
+    <p style={{ margin: 0, fontSize: "11px", fontWeight: 600, color: "#B91C1C" }}>
+      Percakapan ini dikunci admin.
+    </p>
+  </div>
+) : blockedByMe ? (
               <div style={{ padding: "10px 14px", borderTop: "1px solid #FECACA", backgroundColor: "#FEF2F2", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexShrink: 0 }}>
                 <p style={{ margin: 0, fontSize: "11px", fontWeight: "600", color: "#B91C1C" }}>
                   Anda memblokir {chatTitle}.

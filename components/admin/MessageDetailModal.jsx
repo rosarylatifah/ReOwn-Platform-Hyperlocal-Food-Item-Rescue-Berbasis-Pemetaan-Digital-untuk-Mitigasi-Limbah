@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { fmtDateTime } from "@/lib/admin/format";
-import { ADMIN } from "@/lib/admin/store";
 import {
   KIND_LABEL, replyTo, setMessageStatus, useMessages,
 } from "@/lib/contact";
@@ -26,14 +25,15 @@ export default function MessageDetailModal({ messageId, onClose }) {
   if (!m) return null;
   const closed = m.status === "selesai";
 
-  const send = () => {
-    if (text.trim().length < 3) {
-      setError("Tulis balasan terlebih dahulu.");
-      return;
+  const send = async () => {
+    if (text.trim().length < 3) return setError("Tulis balasan terlebih dahulu.");
+    try {
+      await replyTo(m.id, text);
+      setText("");
+      setError("");
+    } catch (err) {
+    setError(err.message);
     }
-    replyTo(m.id, text, ADMIN.name);
-    setText("");
-    setError("");
   };
 
   return (

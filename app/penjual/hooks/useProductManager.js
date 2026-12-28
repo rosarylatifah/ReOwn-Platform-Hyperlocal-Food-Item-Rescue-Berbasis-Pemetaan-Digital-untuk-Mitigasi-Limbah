@@ -33,6 +33,8 @@ const digits = (v) => String(v || '').replace(/[^0-9]/g, '');
 const pad = (n) => String(n).padStart(2, '0');
 const toLocalInput = (d) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const notice = (message) =>
+  window.dispatchEvent(new CustomEvent('reown:notice', { detail: message }));
 
 async function send(url, method, body) {
   try {
@@ -43,12 +45,12 @@ async function send(url, method, body) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      alert(data.error || 'Terjadi kesalahan. Coba lagi.');
+      notice(data.error || 'Terjadi kesalahan. Coba lagi.');
       return false;
     }
     return true;
   } catch {
-    alert('Tidak bisa terhubung ke server.');
+    notice('Tidak bisa terhubung ke server.');
     return false;
   }
 }
@@ -131,14 +133,14 @@ export function useProductManager() {
     e.preventDefault();
 
     if (!formData.name || !formData.stock) {
-      alert('Mohon isi Nama Produk dan Stok!');
+      notice('Mohon isi Nama Produk dan Stok!');
       return false;
     }
 
     const isFoodItem = formData.category === 'Makanan';
 
     if (isFoodItem && !formData.expiryAt) {
-      alert('Mohon isi Batas Kadaluarsa untuk produk makanan!');
+      notice('Mohon isi Batas Kadaluarsa untuk produk makanan!');
       return false;
     }
 
@@ -146,11 +148,11 @@ export function useProductManager() {
     const mendesakAt = joinDT(formData.mendesakDate, formData.mendesakTime);
     if (!isFoodItem && formData.autoSchedule) {
       if (!formData.segeraDate && !formData.mendesakDate) {
-        alert('Isi minimal satu tanggal untuk status otomatis, atau matikan opsinya.');
+        notice('Isi minimal satu tanggal untuk status otomatis, atau matikan opsinya.');
         return false;
       }
       if (segeraAt && mendesakAt && new Date(mendesakAt) <= new Date(segeraAt)) {
-        alert('Waktu Mendesak harus setelah waktu Segera.');
+        notice('Waktu Mendesak harus setelah waktu Segera.');
         return false;
       }
     }

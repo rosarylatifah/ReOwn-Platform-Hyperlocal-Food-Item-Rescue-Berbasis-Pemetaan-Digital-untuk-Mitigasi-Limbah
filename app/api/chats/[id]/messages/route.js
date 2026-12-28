@@ -7,6 +7,7 @@ import { getChatFor } from "@/lib/chatAccess";
 import { unitPrice } from "@/lib/pricing";
 import { CHAT_DIR, detectImage } from "@/lib/chatFiles";
 import { DEL, UNREAD, cleanLocation, rupiah, toMessage } from "@/lib/chatMap";
+import { chatLock } from "@/lib/sellerSanction";
 
 const bad = (msg, status = 400) => Response.json({ error: msg }, { status });
 
@@ -30,6 +31,10 @@ export async function GET(_req, { params }) {
 }
 
 export async function POST(req, { params }) {
+  const user = await getUser();
+  if (!user) return Response.json({ error: "Belum masuk." }, { status: 401 });
+  const lock = await chatLock((await params).id);
+  if (lock) return Response.json({ error: lock }, { status: 403 });
   const a = await access(params);
   if (a.res) return a.res;
   const { chat, me } = a;

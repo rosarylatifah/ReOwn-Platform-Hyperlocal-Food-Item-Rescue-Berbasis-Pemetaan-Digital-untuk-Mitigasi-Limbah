@@ -54,7 +54,7 @@ export default function ContactForm() {
     } catch {}
   }, [hydrated, kind, subject, body]);
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const errs = {};
     if (subject.trim().length < 3) errs.subject = "Tulis subjek singkat, minimal 3 huruf.";
@@ -66,7 +66,14 @@ export default function ContactForm() {
       setGate(true);
       return;
     }
-    const msg = sendMessage({ kind, subject, body }, user);
+
+    let msg;
+    try {
+      msg = await sendMessage({ kind, subject, body });
+    } catch (err) {
+      setErrors({ body: err.message });
+      return;
+    }
     setSent(msg);
     setGate(false);
     setSubject("");

@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
 import { getChatFor } from "@/lib/chatAccess";
 import { DEL } from "@/lib/chatMap";
+import { chatLock } from "@/lib/sellerSanction";
 
 const REASONS = [
   "Konten / perilaku tidak pantas",
@@ -14,6 +15,8 @@ const bad = (msg, status = 400) => Response.json({ error: msg }, { status });
 export async function POST(req, { params }) {
   const user = await getUser();
   if (!user) return bad("Belum masuk.", 401);
+  const lock = await chatLock((await params).id);
+  if (lock) return Response.json({ error: lock }, { status: 403 });
   const a = await getChatFor((await params).id, user.id);
   if (!a) return bad("Percakapan tidak ditemukan.", 404);
 

@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 
 export default function NotificationPopover({ isOpen, onClose, role: explicitRole }) {
   const [activeTab, setActiveTab] = useState("semua");
+  const [detail, setDetail] = useState(null);
   const pathname = usePathname();
   const { notifications, markAllAsReadByRole, handleNotificationClick } = useNotification();
   const { user } = useAuth();
@@ -174,9 +175,45 @@ export default function NotificationPopover({ isOpen, onClose, role: explicitRol
           notifications={roleNotifications}
           activeTab={activeTab}
           onClose={onClose}
-          onNotificationClick={handleNotificationClick}
+          onNotificationClick={(id) => {
+  setDetail(roleNotifications.find((n) => n.id === id));
+  handleNotificationClick(id);
+}}
         />
       </div>
+      {detail && (
+  <div
+    onClick={() => setDetail(null)}
+    className="fixed inset-0 z-[1001] flex items-center justify-center bg-black/50 p-4"
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => e.stopPropagation()}
+      className="max-h-[85dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl"
+    >
+      <h3 className="break-words text-lg font-bold text-stone-900">{detail.title}</h3>
+      <p className="mt-1 text-xs text-stone-500">
+        {new Date(detail.createdAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" })} WIB
+      </p>
+      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-stone-800">{detail.message}</p>
+      <div className="mt-5 flex justify-end gap-2">
+        <button type="button" onClick={() => setDetail(null)} className="rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-800">
+          Tutup
+        </button>
+        {detail.link && (
+          <button
+            type="button"
+            onClick={() => { setDetail(null); handleNotificationClick(detail.id, detail.link, onClose); }}
+            className="rounded-full bg-[#D95A36] px-4 py-2 text-sm font-semibold text-white"
+          >
+            Buka halaman
+          </button>
+        )}
+      </div>
+    </div>
+  </div>
+)}
     </>
   );
 }

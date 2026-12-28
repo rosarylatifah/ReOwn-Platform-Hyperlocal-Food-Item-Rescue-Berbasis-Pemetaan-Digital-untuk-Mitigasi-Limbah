@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
 import { getChatFor } from "@/lib/chatAccess";
 import { cleanLocation } from "@/lib/chatMap";
+import { chatLock } from "@/lib/sellerSanction";
 
 const bad = (msg, status = 400) => Response.json({ error: msg }, { status });
 
@@ -21,6 +22,8 @@ export async function PATCH(req, { params }) {
   if (blk[0]) return bad("Percakapan sedang diblokir.", 403);
 
   const body = await req.json().catch(() => null);
+  const lock = await chatLock(a.chat.id);
+  if (lock && (body?.action !== "location" || body.location?.isSharing)) return bad(lock, 403);
 
   if (body?.action === "edit") {
     const text = String(body.text || "").trim();

@@ -61,7 +61,7 @@ function CategorySelect({ value, onChange, options }) {
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex min-w-[170px] items-center justify-between gap-3 rounded-full border-[1.5px] border-stone-800 bg-white py-1.5 pl-4 pr-3 text-sm font-semibold text-stone-900 transition-colors hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]"
+        className="flex w-full sm:w-auto sm:min-w-[170px] items-center justify-between gap-3 rounded-full border-[1.5px] border-stone-800 bg-white py-1.5 pl-4 pr-3 text-sm font-semibold text-stone-900 transition-colors hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]"
       >
         <span>{current.label}</span>
         <svg
@@ -129,7 +129,7 @@ function CategorySelect({ value, onChange, options }) {
   );
 }
 
-function MessageCard({ m }) {
+export function MessageCard({ m }) {
   return (
     <li className="rounded-2xl border border-stone-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -178,6 +178,7 @@ function MessageCard({ m }) {
 export default function ContactHistory() {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState("semua");
+  const [status, setStatus] = useState("semua");
   const { ready, user } = useContactUser();
   const { messages } = useMessages();
 
@@ -197,7 +198,10 @@ export default function ContactHistory() {
   if (!ready || !user) return null;
 
   const mine = messages.filter((m) => m.userEmail === user.email);
-  const shown = kind === "semua" ? mine : mine.filter((m) => m.kind === kind);
+  const byStatus = (m, s) => s === "semua" || (s === "dibalas") === Boolean(m.reply);
+  const shown = mine.filter((m) => (kind === "semua" || m.kind === kind) && byStatus(m, status));
+  const statusOptions = [["semua", "Semua"], ["dibalas", "Sudah dibalas"], ["belum", "Belum dibalas"]]
+  .map(([value, label]) => ({ value, label, count: mine.filter((m) => byStatus(m, value)).length }));
   const options = [
     { value: "semua", label: "Semua", count: mine.length },
     ...Object.entries(KIND_LABEL).map(([k, label]) => ({
@@ -212,7 +216,7 @@ export default function ContactHistory() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-stone-900 px-5 py-2 text-sm font-semibold text-stone-900 transition-all duration-200 hover:-translate-y-0.5 hover:bg-stone-900 hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]"
+        className="flex items-center gap-2 rounded-full border-[1.5px] border-stone-900 px-5 py-2 text-sm font-semibold text-stone-900 transition-all duration-200 hover:-translate-y-0.5 hover:bg-stone-900 hover:text-white active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]"
       >
         Buka riwayat pesan
         <span className="rounded-full bg-[#95F57C] px-2 py-0.5 text-xs text-stone-900">
@@ -223,7 +227,7 @@ export default function ContactHistory() {
       {open &&
         createPortal(
           <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-stone-900/50 p-4"
+            className="fixed inset-0 z-[100] flex items-end justify-center bg-stone-900/50 sm:items-center sm:p-4"
             onClick={() => setOpen(false)}
           >
             <div
@@ -231,9 +235,9 @@ export default function ContactHistory() {
               aria-modal="true"
               aria-label="Riwayat pesan"
               onClick={(e) => e.stopPropagation()}
-              className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-[#FFF7E9] shadow-2xl"
+              className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-[#FFF7E9] shadow-2xl"
             >
-              <div className="flex items-center justify-between gap-4 border-b border-stone-200 px-6 py-4">
+              <div className="flex items-center justify-between gap-4 border-b border-stone-200 px-4 sm:px-6 py-4">
                 <div>
                   <h2
                     className={`${fraunces.className} text-xl font-extrabold text-stone-900`}
@@ -267,18 +271,22 @@ export default function ContactHistory() {
               </div>
 
               {/* Filter kategori */}
-              <div className="flex items-center gap-3 border-b border-stone-200 px-6 py-3">
-                <span className="text-xs font-semibold text-stone-600">Kategori</span>
-                <CategorySelect value={kind} onChange={setKind} options={options} />
+              <div className="grid grid-cols-1 gap-3 border-b border-stone-200 px-4 py-3 sm:grid-cols-2 sm:px-6">
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-stone-600">Kategori</p>
+                  <CategorySelect value={kind} onChange={setKind} options={options} />
+                </div>
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-stone-600">Status balasan</p>
+                  <CategorySelect value={status} onChange={setStatus} options={statusOptions} />
+                </div>
               </div>
 
               {/* min-h supaya daftar dropdown tidak terpotong saat pesan masih sedikit */}
-              <div className="min-h-[220px] overflow-y-auto px-6 py-5">
+              <div className="min-h-[220px] overflow-y-auto px-4 sm:px-6 py-5">
                 {shown.length === 0 ? (
                   <p className="py-10 text-center text-sm text-stone-600">
-                    {mine.length === 0
-                      ? "Belum ada pesan. Kirim lewat formulir di halaman ini."
-                      : `Belum ada pesan kategori ${KIND_LABEL[kind].toLowerCase()}.`}
+                  {mine.length === 0 ? "Belum ada riwayat pesan." : "Tidak ada pesan yang cocok dengan filter."}
                   </p>
                 ) : (
                   <ul className="flex flex-col gap-4">

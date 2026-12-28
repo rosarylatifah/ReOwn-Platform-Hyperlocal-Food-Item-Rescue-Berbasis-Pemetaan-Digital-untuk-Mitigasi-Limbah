@@ -36,20 +36,33 @@ const takeDown = (c, column, value, source, reason) =>
     [source, reason.slice(0, 255), value]
   );
 
+async function reportedRole(c, table, row) {
+  const sql = table === "chat_reports" ? ["SELECT seller_id FROM chats WHERE id = ?", row.chat_id]
+    : row.order_id ? ["SELECT seller_id FROM orders WHERE id = ?", row.order_id] : null;
+  if (!sql) return "penjual"; // laporan produk/toko
+  const [[x]] = await c.execute(sql[0], [sql[1]]);
+  return x?.seller_id === row.reported_id ? "penjual" : "pembeli";
+}
+
 async function decideReport(c, table, row, accept, sanction, note) {
   const uid = row.reported_id;
+  const role = await reportedRole(c, table, row);
+  const seller = role === "penjual";
   if (accept) {
     if (!SANCTIONS[sanction] || !uid) return "Sanksi tidak valid.";
     const reason = (note || row.reason).slice(0, 255);
+    const p = seller ? "seller_" : "";
+    const reasonCol = seller ? "seller_reason" : "sanction_reason";
+    const untilCol = seller ? "seller_until" : "sanction_until";
     if (sanction === "turunkan_produk") {
       if (!row.product_id) return "Laporan ini tidak terkait produk.";
       await takeDown(c, "id", row.product_id, "laporan", reason);
     } else if (sanction === "peringatan") {
-      await c.execute("UPDATE users SET warnings = warnings + 1, sanction_reason = ?, status = IF(status IN ('suspend','banned'), status, 'peringatan') WHERE id = ?", [reason, uid]);
+      await c.execute(`UPDATE users SET ${p}warnings = ${p}warnings + 1, ${reasonCol} = ?, ${p}status = IF(${p}status IN ('suspend','banned'), ${p}status, 'peringatan') WHERE id = ?`, [reason, uid]);
     } else {
       const ban = sanction === "ban";
       await c.execute(
-        `UPDATE users SET status = ?, sanction_reason = ?, sanction_until = ${ban ? "NULL" : "DATE_ADD(NOW(), INTERVAL 7 DAY)"} WHERE id = ? AND status <> 'banned'`,
+        `UPDATE users SET ${p}status = ?, ${reasonCol} = ?, ${untilCol} = ${ban ? "NULL" : "DATE_ADD(NOW(), INTERVAL 7 DAY)"} WHERE id = ? AND ${p}status <> 'banned'`,
         [ban ? "banned" : "suspend", reason, uid]
       );
       await takeDown(c, "seller_id", uid, ban ? "ban" : "akun", ban ? "Akun diban" : "Akun disuspend");
@@ -59,8 +72,14 @@ async function decideReport(c, table, row, accept, sanction, note) {
     `UPDATE ${table} SET status = 'selesai', outcome = ?, sanction = ?, admin_note = ?, handled_at = NOW() WHERE id = ?`,
     [accept ? "diterima" : "ditolak", accept ? sanction : null, note, row.id]
   );
-  await notify(c, { userId: row.reporter_id, role: "semua", title: accept ? "Laporanmu diterima" : "Laporanmu ditolak", message: note || "Admin sudah meninjau laporanmu." });
-  if (accept) await notify(c, { userId: uid, role: "semua", title: "Ada tindakan pada akunmu", message: `Tindakan: ${SANCTIONS[sanction]}.`, type: "warning" });
+  // pelapor: tanpa detail sanksi
+  await notify(c, { userId: row.reporter_id, role: seller ? "pembeli" : "penjual",
+    title: accept ? "Laporanmu diterima" : "Laporanmu ditolak",
+    message: accept ? "Admin sudah meninjau laporanmu dan mengambil tindakan." : note || "Admin tidak menemukan pelanggaran." });
+  // terlapor: tindakan + penjelasan
+  if (accept) await notify(c, { userId: uid, role: seller ? "penjual" : "semua", type: "warning",
+    title: seller ? "Tindakan pada akun penjualmu" : "Tindakan pada akunmu",
+    message: `Tindakan: ${SANCTIONS[sanction]}. Penjelasan: ${note || row.reason}`.slice(0, 500) });
 }
 
 async function decideAppeal(c, row, accept, note) {
@@ -68,7 +87,8 @@ async function decideAppeal(c, row, accept, note) {
     [accept ? "diterima" : "ditolak", note, row.id]);
   const restore = "UPDATE products SET status = 'Aktif', takedown_source = NULL, takedown_reason = NULL, takedown_at = NULL WHERE status = 'Takedown' AND ";
   if (accept && row.type === "produk") await c.execute(restore + "id = ?", [row.product_id]);
-  if (accept && row.type === "akun") {
+  if (accept && row.type === "akun" ) {
+    await c.execute("UPDATE users SET seller_status = 'aktif', seller_reason = NULL, seller_until = NULL WHERE id = ?", [row.user_id]);
     await c.execute("UPDATE users SET status = 'aktif', sanction_reason = NULL, sanction_until = NULL WHERE id = ?", [row.user_id]);
     await c.execute(restore + "seller_id = ? AND takedown_source IN ('akun','ban')", [row.user_id]);
   }

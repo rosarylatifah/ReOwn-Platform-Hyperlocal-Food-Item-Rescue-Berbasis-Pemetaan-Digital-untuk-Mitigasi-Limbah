@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
 import { parseProduct } from "@/lib/productInput";
+import { sellerBlock } from "@/lib/sellerSanction";
 
 const COLS =
   "id, seller_id, store_name, name, description, category, price, discount_price, stock, " +
@@ -43,6 +44,9 @@ export async function GET(req) {
 export async function POST(req) {
   const user = await getUser();
   if (!user) return Response.json({ error: "Belum masuk." }, { status: 401 });
+
+  const blocked = await sellerBlock(user.id);
+  if (blocked) return Response.json({ error: blocked }, { status: 403 });
 
   const { v, error } = parseProduct(await req.json().catch(() => null));
   if (error) return Response.json({ error }, { status: 400 });

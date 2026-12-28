@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/session";
 import { parseProduct } from "@/lib/productInput";
+import { sellerBlock } from "@/lib/sellerSanction";
 
 async function ownProduct(params) {
   const user = await getUser();
@@ -18,6 +19,9 @@ async function ownProduct(params) {
 export async function PATCH(req, { params }) {
   const { res, product } = await ownProduct(params);
   if (res) return res;
+
+  const blocked = await sellerBlock(product.seller_id); 
+  if (blocked) return Response.json({ error: blocked }, { status: 403 });
 
   const [[act]] = await db.execute(
   "SELECT COUNT(*) AS n FROM orders WHERE product_id = ? AND status IN ('Menunggu Konfirmasi','Dalam Proses')",

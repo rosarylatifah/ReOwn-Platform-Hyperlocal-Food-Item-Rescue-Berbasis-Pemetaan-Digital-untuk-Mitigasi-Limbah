@@ -115,9 +115,9 @@ export default function BuyerNavbar() {
     };
   }, []);
 
-  const buyerUnreadCount = notifications
-    .filter((item) => item.role === "pembeli" || !item.role)
-    .filter((item) => item.unread === true).length;
+const buyerUnreadCount = notifications.filter(
+  (n) => n.unread && (!n.role || n.role === "pembeli" || n.role === "semua")
+).length;
 
   const togglePopover = (name) => {
     setMenuOpen(false);
@@ -230,11 +230,12 @@ export default function BuyerNavbar() {
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-label={menuOpen ? "Tutup menu" : "Buka menu"}
                 aria-expanded={menuOpen}
-                className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-[1.5px] ${s.burger}`}
+                className={`relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-[1.5px] ${s.burger}`}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                   {menuOpen ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
                 </svg>
+                <Badge value={menuOpen ? 0 : buyerUnreadCount} />
               </button>
 
               {menuOpen && (

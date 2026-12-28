@@ -7,6 +7,7 @@ import { LocationProvider } from "@/lib/locationStore";
 import { ChatProvider } from "@/app/context/chat";
 import { NotificationProvider } from "@/app/context/notification";
 import ProfileDrawer from "@/components/profil/SellerProfileDrawer";
+import SellerSanction from "@/components/penjual/SellerSanction";
 
 function SellerAuthGuard({ children }) {
   const { user, hydrated } = useAuth();
@@ -32,7 +33,7 @@ export default function SellerLayout({ children }) {
         <NotificationProvider>
           <ChatProvider>
             <ProfileDrawer />
-            <main className="min-h-screen bg-[#FFF7E9]">{children}</main>
+            <main className="min-h-screen bg-[#FFF7E9]">{children}<SellerSanction /></main>
           </ChatProvider>
         </NotificationProvider>
       </LocationProvider>
