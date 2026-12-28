@@ -112,7 +112,7 @@ export default function ChatList({
                   <h4 style={{ margin: 0, fontSize: "13px", fontWeight: chat.unread || isSearchHit ? "700" : "600", color: "#1A1A1A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {renderHighlightedText(chat.title, searchQuery)}
                   </h4>
-                  {chat.isBlocked && (
+                  {chat.blockedByMe && (
                     <span style={{ fontSize: "9px", fontWeight: "700", color: "#B91C1C", backgroundColor: "#FEE2E2", padding: "1px 6px", borderRadius: "999px", flexShrink: 0 }}>
                       Diblokir
                     </span>

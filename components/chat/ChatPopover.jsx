@@ -180,7 +180,7 @@ const isLocked = Boolean(ui.activeChatId) && lockedId === ui.activeChatId;
                     <img src={currentChat?.avatar || "/placeholder.png"} alt={chatTitle} style={{ width: "34px", height: "34px", borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <h4 style={{ margin: 0, fontSize: "13px", fontWeight: "bold", color: "#1A1A1A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{chatTitle}</h4>
-                      {isCurrentChatBlocked && (
+                      {blockedByMe && (
                         <span style={{ fontSize: "10px", fontWeight: "700", color: "#B91C1C" }}>Diblokir</span>
                       )}
                     </div>
@@ -222,6 +222,13 @@ const isLocked = Boolean(ui.activeChatId) && lockedId === ui.activeChatId;
             <div style={{ isolation: "isolate", flex: 1, minHeight: 0, padding: "14px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#FAFAFA" }}>
               {messages.length === 0 && <p style={{ margin: "auto", fontSize: "11px", color: "#999" }}>Belum ada pesan. Sapa duluan yuk 👋</p>}
               {messages.map((msg) => {
+                if (msg.deleted) {
+  return (
+    <div key={msg.id} style={{ alignSelf: msg.sender === role ? "flex-end" : "flex-start", padding: "8px 14px", borderRadius: "14px", border: "1px dashed #D4D4D4", fontSize: "11px", fontStyle: "italic", color: "#888" }}>
+      {msg.sender === role ? "Anda menghapus pesan ini" : "Pesan ini dihapus"}
+    </div>
+  );
+}
                 const isMine = msg.sender === role;
                 const receiverRole = role === "buyer" ? "seller" : "buyer";
                 const alreadyOpened = Array.isArray(msg.openedBy) && msg.openedBy.includes(receiverRole);

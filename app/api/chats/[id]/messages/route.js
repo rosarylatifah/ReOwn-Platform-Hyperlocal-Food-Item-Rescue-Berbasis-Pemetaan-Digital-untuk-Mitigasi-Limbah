@@ -23,11 +23,13 @@ export async function GET(_req, { params }) {
   const a = await access(params);
   if (a.res) return a.res;
 
-  const [rows] = await db.execute(
-    "SELECT * FROM messages WHERE chat_id = ? AND " + DEL[a.me] + " = 0 ORDER BY id DESC LIMIT 300",
-    [a.chat.id]
-  );
-  return Response.json({ messages: rows.reverse().map((m) => toMessage(m, a.me)) });
+const [rows] = await db.execute(
+  "SELECT * FROM messages WHERE chat_id = ? ORDER BY id DESC LIMIT 300", [a.chat.id]);
+const messages = rows.reverse().map((m) =>
+  m.deleted_all || m[DEL[a.me]]
+    ? { ...toMessage({ ...m, body: null, image: null, location: null, product: null, view_once: 0, edited: 0 }, a.me), deleted: true }
+    : toMessage(m, a.me));
+return Response.json({ messages });
 }
 
 export async function POST(req, { params }) {
@@ -148,10 +150,11 @@ export async function DELETE(req, { params }) {
       [a.chat.id, a.me, ...ids]
     );
     if (rows.length) {
-      await db.execute(
-        "DELETE FROM messages WHERE chat_id = ? AND id IN (" + rows.map(() => "?").join(",") + ")",
-        [a.chat.id, ...rows.map((r) => r.id)]
-      );
+await db.execute(
+  "UPDATE messages SET deleted_all = 1, body = NULL, image = NULL, image_name = NULL, location = NULL, product = NULL, view_once = 0 " +
+    "WHERE chat_id = ? AND id IN (" + rows.map(() => "?").join(",") + ")",
+  [a.chat.id, ...rows.map((r) => r.id)]
+);
       for (const r of rows) {
         if (r.image) await unlink(path.join(CHAT_DIR, r.image)).catch(() => {});
       }
