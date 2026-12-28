@@ -5,13 +5,13 @@ import AppealDetailModal from "@/components/admin/AppealDetailModal";
 import EmptyState from "@/components/admin/EmptyState";
 import EvidenceGallery from "@/components/admin/EvidenceGallery";
 import EvidenceThumb from "@/components/admin/EvidenceThumb";
-import { DateFilter, SearchInput, Toolbar } from "@/components/admin/Filters";
 import Pagination, { usePaged } from "@/components/admin/Pagination";
 import ReportDetailModal from "@/components/admin/ReportDetailModal";
 import StatusChip from "@/components/admin/StatusChip";
 import Tabs from "@/components/admin/Tabs";
 import { fmtDateTime } from "@/lib/admin/format";
 import { useAdmin } from "@/lib/admin/store";
+import { DateFilter, SearchInput, SelectFilter, Toolbar } from "@/components/admin/Filters";
 
 const startOf = (d) => (d ? new Date(d + "T00:00:00").getTime() : null);
 const endOf = (d) => (d ? new Date(d + "T23:59:59.999").getTime() : null);
@@ -22,6 +22,9 @@ export default function LaporanPage() {
   const [query, setQuery] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [filter, setFilter] = useState("semua");
+const target = (x) => (x.productId ? "produk" : "akun");
+const byType = (type) => filter === "semua" || type === filter;
   const [openReport, setOpenReport] = useState(null);
   const [openAppeal, setOpenAppeal] = useState(null);
 
@@ -43,6 +46,7 @@ export default function LaporanPage() {
   };
 
   const open = reports
+  .filter((r) => byType(target(r)))
     .filter((r) => r.status !== "selesai")
     .filter((r) =>
       match(
@@ -54,6 +58,7 @@ export default function LaporanPage() {
     .sort((a, b) => byDateDesc(a.createdAt, b.createdAt));
 
   const pendingAppeals = appeals
+  .filter((a) => byType(target(a)))
     .filter((a) => a.status === "menunggu")
     .filter((a) => match(name(a.userId), a.message, productName(a.productId), a.productId ? undefined : "sanksi akun"))
     .filter((a) => inRange(a.createdAt))
@@ -71,6 +76,7 @@ export default function LaporanPage() {
   ].sort((a, b) => byDateDesc(a.at, b.at));
 
   const done = doneAll
+  .filter((d) => byType(d.kind))
     .filter((d) => match(d.parties, d.summary, d.kind, d.accepted ? "diterima" : "ditolak"))
     .filter((d) => inRange(d.at));
 
@@ -89,13 +95,14 @@ export default function LaporanPage() {
     resetPages();
   };
 
-  const hasFilter = q || from || to;
-  const clearFilters = () => {
-    setQuery("");
-    setFrom("");
-    setTo("");
-    resetPages();
-  };
+const hasFilter = query || from || to || filter !== "semua";
+const clearFilters = () => {
+  setQuery("");
+  setFrom("");
+  setTo("");
+  setFilter("semua");
+  resetPages();
+};
 
   const emptyTitle = (fallback) => (hasFilter ? "Tidak ada hasil untuk filter ini" : fallback);
   const emptyHint = (fallback) => (hasFilter ? "Ubah kata kunci, rentang tanggal, atau pindah ke tab lain." : fallback);
@@ -104,7 +111,7 @@ export default function LaporanPage() {
     <>
       <Tabs
         active={tab}
-        onChange={setTab}
+        onChange={(t) => { setTab(t); setFilter("semua"); resetPages(); }}
         tabs={[
           { id: "baru", label: "Laporan baru", count: counts.openReports },
           { id: "banding", label: "Banding", count: counts.pendingAppeals },
@@ -118,6 +125,22 @@ export default function LaporanPage() {
           onChange={onSearch}
           placeholder="Cari pelapor, terlapor, alasan, atau produk…"
         />
+        <SelectFilter
+  value={filter}
+  onChange={(v) => { setFilter(v); resetPages(); }}
+  label="Filter jenis"
+  options={tab === "selesai"
+    ? [
+        { value: "semua", label: "Semua jenis" },
+        { value: "laporan", label: "Laporan" },
+        { value: "banding", label: "Banding" },
+      ]
+    : [
+        { value: "semua", label: "Semua objek" },
+        { value: "akun", label: "Akun" },
+        { value: "produk", label: "Produk" },
+      ]}
+/>
         <DateFilter label="Dari" value={from} onChange={(v) => { setFrom(v); resetPages(); }} />
         <DateFilter label="Sampai" value={to} onChange={(v) => { setTo(v); resetPages(); }} />
         {hasFilter && (
