@@ -1,200 +1,39 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Apple, ChevronLeft, ChevronRight } from "lucide-react";
 import { fraunces } from "@/lib/fonts";
-
-const PRODUCT_STORAGE_KEYS = [
-  "reown:products:v1",
-  "reown:seller-products:v1",
-  "reown_seller_products",
-  "seller_products",
-  "products",
-];
-
-function extractProductArrays(parsed) {
-  if (Array.isArray(parsed)) return parsed;
-  if (parsed && typeof parsed === "object") {
-    for (const key of ["products", "items", "data", "list"]) {
-      if (Array.isArray(parsed[key])) return parsed[key];
-    }
-  }
-  return [];
-}
-
-function getFoodProductsFromLocalStorage() {
-  if (typeof window === "undefined") return [];
-
-  const isFoodCategory = (val) => {
-    const s = String(val || "").toLowerCase().trim();
-    return (
-      s.includes("makanan") ||
-      s.includes("food") ||
-      s.includes("kuliner") ||
-      s.includes("snack")
-    );
-  };
-
-  const getProductStock = (prod) => {
-    if (!prod || typeof prod !== "object") return 0;
-    const rawStock =
-      prod.stock ??
-      prod.stok ??
-      prod.quantity ??
-      prod.qty ??
-      prod.availableStock ??
-      0;
-    const num = Number(rawStock);
-    return Number.isFinite(num) && num > 0 ? num : 0;
-  };
-
-  const isActiveProduct = (prod) => {
-    if (!prod || typeof prod !== "object") return false;
-    if (typeof prod.isActive === "boolean") return prod.isActive;
-    if (typeof prod.active === "boolean") return prod.active;
-    const st = String(prod.status ?? prod.state ?? "").toLowerCase().trim();
-    if (!st) return true;
-    return ![
-      "nonaktif",
-      "inactive",
-      "arsip",
-      "archived",
-      "draft",
-      "non-aktif",
-      "dihapus",
-    ].includes(st);
-  };
-
-  const mapFromList = (list) => {
-    const items = [];
-    list.forEach((item, idx) => {
-      if (!item || typeof item !== "object" || !isActiveProduct(item)) return;
-      const rawCat = String(item.category ?? item.kategori ?? item.type ?? "").trim();
-      const subCat = String(
-        item.subCategory ?? item.subKategori ?? item.categoryName ?? item.kategoriNama ?? ""
-      ).trim();
-      if (!isFoodCategory(rawCat) && !isFoodCategory(subCat)) return;
-
-      const stock = getProductStock(item);
-      const name = String(
-        item.name ?? item.productName ?? item.title ?? item.nama ?? `Produk Makanan ${idx + 1}`
-      ).trim();
-
-      items.push({
-        id: item.id ?? `${name}-${idx}`,
-        name,
-        stock,
-      });
-    });
-    return items;
-  };
-
-  for (const key of PRODUCT_STORAGE_KEYS) {
-    try {
-      const raw = window.localStorage.getItem(key);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      const list = extractProductArrays(parsed);
-      if (list.length > 0) return mapFromList(list);
-    } catch {}
-  }
-
-  try {
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
-      if (!k || (!k.toLowerCase().includes("product") && !k.toLowerCase().includes("produk"))) {
-        continue;
-      }
-      const raw = window.localStorage.getItem(k);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      const list = extractProductArrays(parsed);
-      const hasProductShape = list.some(
-        (it) =>
-          it &&
-          typeof it === "object" &&
-          ("stock" in it || "stok" in it || "category" in it || "kategori" in it)
-      );
-      if (hasProductShape) return mapFromList(list);
-    }
-  } catch {}
-
-  return [];
-}
 
 export default function AvailableFoodCard({
   isSelected,
   onClick,
   value = 0,
   productCount = 0,
+  items = [],
   href = "/penjual/kelola-produk?category=food",
 }) {
   const router = useRouter();
-  const [foodProducts, setFoodProducts] = useState(() => getFoodProductsFromLocalStorage());
   const [productIndex, setProductIndex] = useState(0);
-  const [syncTick, setSyncTick] = useState(0);
 
-  useEffect(() => {
-    const refreshStats = () => {
-      const nextList = getFoodProductsFromLocalStorage();
-      setFoodProducts(nextList);
-      setProductIndex((prev) => {
-        if (nextList.length === 0) return 0;
-        return prev >= nextList.length ? 0 : prev;
-      });
-      setSyncTick((t) => t + 1);
-    };
-
-    refreshStats();
-    const interval = setInterval(refreshStats, 2000);
-
-    const onStorage = (e) => {
-      if (
-        !e.key ||
-        e.key.toLowerCase().includes("product") ||
-        e.key.toLowerCase().includes("produk")
-      ) {
-        refreshStats();
-      }
-    };
-
-    const onCustomUpdate = () => refreshStats();
-    const onVisibilityOrFocus = () => {
-      if (document.visibilityState === "visible") refreshStats();
-    };
-
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("reown:products-updated", onCustomUpdate);
-    window.addEventListener("focus", onVisibilityOrFocus);
-    document.addEventListener("visibilitychange", onVisibilityOrFocus);
-
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("reown:products-updated", onCustomUpdate);
-      window.removeEventListener("focus", onVisibilityOrFocus);
-      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
-    };
-  }, []);
+  const foodProducts = useMemo(() => (Array.isArray(items) ? items : []), [items]);
 
   const { activeProductName, displayedStock, displayedProductsCount } = useMemo(() => {
-    void syncTick;
     if (foodProducts.length > 0) {
       const safeIdx = Math.min(productIndex, foodProducts.length - 1);
       const current = foodProducts[safeIdx];
       return {
-        activeProductName: current.name,
-        displayedStock: current.stock,
+        activeProductName: current?.name || "",
+        displayedStock: Number(current?.stock) || 0,
         displayedProductsCount: foodProducts.length,
       };
     }
     return {
       activeProductName: "",
-      displayedStock: value,
-      displayedProductsCount: productCount,
+      displayedStock: Number(value) || 0,
+      displayedProductsCount: Number(productCount) || 0,
     };
-  }, [foodProducts, productIndex, value, productCount, syncTick]);
+  }, [foodProducts, productIndex, value, productCount]);
 
   const handleCardClick = (e) => {
     if (onClick) onClick(e);
