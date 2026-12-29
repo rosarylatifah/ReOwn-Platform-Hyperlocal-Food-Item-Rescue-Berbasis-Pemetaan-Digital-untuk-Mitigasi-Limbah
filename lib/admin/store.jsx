@@ -2,12 +2,9 @@
 
 import { useAuth } from "@/lib/auth";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { seedActivities, seedAppeals, seedProducts, seedReports, seedUsers } from "./data";
 import { SANCTION_LABEL } from "./labels";
 import {
-  ADMIN_STATE_KEY, SELLER_APPEALS_KEY, SELLER_PRODUCTS_KEY,
-  notifySeller, pushAppealResult, pushSellerStatus,
-  readAdminState, syncSellerProducts, writeAdminState, notifyUser,
+  notifySeller, pushSellerStatus, notifyUser,
 } from "./persist";
 
 export const ADMIN = { name: "Admin", email: "admin@reown.org" };
@@ -29,20 +26,27 @@ export function AdminProvider({ children }) {
   const [users, setUsers] = useState([]);
   const [reports, setReports] = useState([]);
   const [appeals, setAppeals] = useState([]);
-  const [activities, setActivities] = useState(seedActivities);
+  const [activities, setActivities] = useState([]);
   const [toast, setToast] = useState(null);
-  const [hydrated, setHydrated] = useState(false);
   const timer = useRef(null);
 
   const { adminUser } = useAuth();
   const load = async () => {
-    const res = await fetch("/api/admin/laporan", { cache: "no-store" });
-    if (!res.ok) return;
-    const d = await res.json();
-    setUsers(d.users);
-    setProducts(d.products);
-    setReports(d.reports);
-    setAppeals(d.appeals);
+    const [resLap, resAct] = await Promise.all([
+      fetch("/api/admin/laporan", { cache: "no-store" }),
+      fetch("/api/admin/activities", { cache: "no-store" }),
+    ]);
+    if (resLap.ok) {
+      const d = await resLap.json();
+      setUsers(d.users);
+      setProducts(d.products);
+      setReports(d.reports);
+      setAppeals(d.appeals);
+    }
+    if (resAct.ok) {
+      const a = await resAct.json();
+      if (Array.isArray(a.activities)) setActivities(a.activities);
+    }
   };
   useEffect(() => { load(); }, [adminUser]);
 
@@ -60,13 +64,6 @@ export function AdminProvider({ children }) {
 
   const getUser = (id) => users.find((u) => u.id === id);
   const getProduct = (id) => products.find((p) => p.id === id);
-  const handle = (id) => getUser(id)?.username ?? "pengguna";
-
-  // Notifikasi email: SIMULASI (dicatat di Riwayat Aktivitas). Ganti dengan pemanggilan API email nanti.
-  const mailUser = (id, label) => {
-    const u = getUser(id);
-    if (u) log(`Notifikasi email ${label} dikirim ke ${u.email}`, "/admin/pengguna", { userId: id });
-  };
 
   /* ---------- helper internal (tanpa log) ---------- */
   const removeProducts = (match, reason, source) => {
@@ -90,40 +87,6 @@ export function AdminProvider({ children }) {
           : p,
       ),
     );
-  };
-
-  // days > 0 hanya berlaku untuk suspend; 0 = tanpa batas waktu
-  const applyUserStatus = (id, status, reason, days = 0) => {
-    const until = status === "suspend" && days > 0 ? new Date(Date.now() + days * DAY).toISOString() : undefined;
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id !== id
-          ? u
-          : {
-              ...u,
-              status,
-              warnings: status === "peringatan" ? u.warnings + 1 : u.warnings,
-              sanction: status === "aktif" ? undefined : { reason, at: nowISO(), until },
-            },
-      ),
-    );
-    if (status === "suspend" || status === "banned") {
-      removeProducts(
-        (p) => p.sellerId === id,
-        status === "banned" ? "Akun diban" : "Akun disuspend",
-        status === "banned" ? "ban" : "akun",
-      );
-    }
-    if (status === "aktif") {
-      products
-        .filter((p) => p.sellerId === id && p.removal?.source === "akun")
-        .forEach((p) => pushSellerStatus(p, false));
-      setProducts((prev) =>
-        prev.map((p) =>
-          p.sellerId === id && p.removal?.source === "akun" ? { ...p, status: "aktif", removal: undefined } : p,
-        ),
-      );
-    }
   };
 
   /* ---------- produk ---------- */
