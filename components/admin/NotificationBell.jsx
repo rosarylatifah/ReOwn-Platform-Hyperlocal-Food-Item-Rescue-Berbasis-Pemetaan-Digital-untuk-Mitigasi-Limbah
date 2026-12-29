@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Bell, Clock, Flag, MessageSquare, Package, UserPlus, X } from "lucide-react";
 import { fmtDateTime } from "@/lib/admin/format";
-import { useAdmin } from "@/lib/admin/store";
 import { KIND_LABEL, useMessages } from "@/lib/contact";
 
 const READ_KEY = "reown:admin-notif-read:v1";
@@ -38,9 +37,6 @@ const CAT_STYLE = {
   produk: { Icon: Package, bg: "#FFF3ED", color: "#D95A36" },
   pengguna: { Icon: UserPlus, bg: "#DCFCE7", color: "#16A34A" },
 };
-
-// Aktivitas lama tanpa field category ditebak dari isinya
-const catOf = (a) => a.category ?? (a.refs?.reportId || a.refs?.appealId ? "laporan" : "pengguna");
 
 function loadRead() {
   try {
@@ -90,8 +86,8 @@ const tabStyle = (active, small) => ({
 
 export default function NotificationBell() {
   const router = useRouter();
-  const { activities } = useAdmin();
   const { messages } = useMessages();
+  const [serverNotifs, setServerNotifs] = useState([]);
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [cat, setCat] = useState("semua");
@@ -102,12 +98,26 @@ export default function NotificationBell() {
   useEffect(() => {
     setMounted(true);
     setReadIds(loadRead());
+
+    const fetchNotifs = async () => {
+      try {
+        const res = await fetch("/api/admin/notifications", { cache: "no-store" });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (Array.isArray(d.notifications)) setServerNotifs(d.notifications);
+      } catch {}
+    };
+
+    fetchNotifs();
+    const poll = setInterval(fetchNotifs, 30_000);
+
     const onStorage = (e) => {
       if (e.key === READ_KEY) setReadIds(loadRead());
     };
     window.addEventListener("storage", onStorage);
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => {
+      clearInterval(poll);
       window.removeEventListener("storage", onStorage);
       clearInterval(t);
     };
@@ -136,9 +146,6 @@ export default function NotificationBell() {
 
   const items = useMemo(() => {
     const read = new Set(readIds);
-    const fromActivities = activities
-      .filter((a) => a.actorKind === "pengguna")
-      .map((a) => ({ id: a.id, cat: catOf(a), text: a.text, actor: a.actor, at: a.at, href: a.href, seen: false }));
     const fromMessages = messages.map((m) => ({
       id: "msg-" + m.id,
       cat: "pesan",
@@ -148,11 +155,11 @@ export default function NotificationBell() {
       href: "/admin/pesan",
       seen: m.status !== "baru",
     }));
-    return [...fromActivities, ...fromMessages]
+    return [...serverNotifs, ...fromMessages]
       .map((n) => ({ ...n, unread: !n.seen && !read.has(n.id) }))
       .filter((n) => n.unread || now - new Date(n.at).getTime() <= KEEP_READ_DAYS * DAY)
       .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
-  }, [activities, messages, readIds, now]);
+  }, [serverNotifs, messages, readIds, now]);
 
   const unreadCount = items.filter((n) => n.unread).length;
   const unreadBy = (id) => items.filter((n) => n.unread && (id === "semua" || n.cat === id)).length;

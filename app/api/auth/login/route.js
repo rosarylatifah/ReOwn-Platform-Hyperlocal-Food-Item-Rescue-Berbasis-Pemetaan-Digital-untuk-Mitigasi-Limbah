@@ -28,7 +28,11 @@ export async function POST(req) {
     return NextResponse.json({ error: "Terlalu banyak percobaan. Coba 15 menit lagi." }, { status: 429 });
   }
 
-  const [rows] = await db.execute("SELECT * FROM users WHERE email = ?", [email]);
+  const [rows] = await db.execute(
+    "SELECT *, (status = 'suspend' AND (sanction_until IS NULL OR sanction_until > NOW())) AS is_suspended " +
+      "FROM users WHERE email = ?",
+    [email]
+  );
   const user = rows[0];
   if (!user || !(await bcrypt.compare(password, user.password_hash)) || isAdmin !== (user.role === "admin")) {
     gagal.set(email, { ...catatan, n: catatan.n + 1 });
@@ -36,9 +40,14 @@ export async function POST(req) {
   }
   gagal.delete(email);
 
-  const suspended = user.status === "suspend" && (!user.sanction_until || user.sanction_until > new Date());
-  if (user.status === "banned" || suspended) {
-    return NextResponse.json({ error: "Akun sedang dibatasi." }, { status: 403 });
+  const status = String(user.status || "").trim().toLowerCase();
+  const suspended = Number(user.is_suspended) === 1;
+  if (status === "banned" || suspended) {
+    await db.execute("DELETE FROM user_sessions WHERE user_id = ?", [user.id]);
+    return NextResponse.json(
+      { error: status === "banned" ? "Akun ini telah diblokir permanen." : "Akun sedang disuspend oleh admin." },
+      { status: 403 }
+    );
   }
 
   // sesi pembeli/penjual dicatat di database, admin tetap seperti semula

@@ -8,8 +8,7 @@ import {
   ADMIN_STATE_KEY, SELLER_APPEALS_KEY, SELLER_PRODUCTS_KEY,
   notifySeller, pushAppealResult, pushSellerStatus,
   readAdminState, syncSellerProducts, writeAdminState, notifyUser,
-} from "./persist"
-
+} from "./persist";
 
 export const ADMIN = { name: "Admin", email: "admin@reown.org" };
 
@@ -26,23 +25,26 @@ export function useAdmin() {
 }
 
 export function AdminProvider({ children }) {
-const [products, setProducts] = useState([]);
-const [users, setUsers] = useState([]);
-const [reports, setReports] = useState([]);
-const [appeals, setAppeals] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [appeals, setAppeals] = useState([]);
   const [activities, setActivities] = useState(seedActivities);
   const [toast, setToast] = useState(null);
   const [hydrated, setHydrated] = useState(false);
   const timer = useRef(null);
 
-const { adminUser } = useAuth();
-const load = async () => {
-  const res = await fetch("/api/admin/laporan", { cache: "no-store" });
-  if (!res.ok) return;
-  const d = await res.json();
-  setUsers(d.users); setProducts(d.products); setReports(d.reports); setAppeals(d.appeals);
-};
-useEffect(() => { load(); }, [adminUser]);
+  const { adminUser } = useAuth();
+  const load = async () => {
+    const res = await fetch("/api/admin/laporan", { cache: "no-store" });
+    if (!res.ok) return;
+    const d = await res.json();
+    setUsers(d.users);
+    setProducts(d.products);
+    setReports(d.reports);
+    setAppeals(d.appeals);
+  };
+  useEffect(() => { load(); }, [adminUser]);
 
   const notify = (msg) => {
     setToast(msg);
@@ -145,23 +147,36 @@ useEffect(() => { load(); }, [adminUser]);
     notify("Produk dipulihkan.");
   };
 
-const decide = async (body, ok) => {
-  const res = await fetch("/api/admin/laporan", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const d = await res.json().catch(() => ({}));
-  await load();
-  if (ok) notify(res.ok ? ok : d.error || "Gagal menyimpan.");
-};
-const startReview = (id) => decide({ id, action: "review" });
-const acceptReport = (id, sanction, note) => decide({ id, action: "terima", sanction, note }, "Laporan diterima.");
-const rejectReport = (id, note) => decide({ id, action: "tolak", note }, "Laporan ditolak.");
-const acceptAppeal = (id, note) => decide({ id, action: "terima", note }, "Banding diterima.");
-const rejectAppeal = (id, note) => decide({ id, action: "tolak", note }, "Banding ditolak.");
+  const decide = async (body, ok) => {
+    const res = await fetch("/api/admin/laporan", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await res.json().catch(() => ({}));
+    await load();
+    if (ok) notify(res.ok ? ok : d.error || "Gagal menyimpan.");
+  };
+  const startReview = (id) => decide({ id, action: "review" });
+  const acceptReport = (id, sanction, note) => decide({ id, action: "terima", sanction, note }, "Laporan diterima.");
+  const rejectReport = (id, note) => decide({ id, action: "tolak", note }, "Laporan ditolak.");
+  const acceptAppeal = (id, note) => decide({ id, action: "terima", note }, "Banding diterima.");
+  const rejectAppeal = (id, note) => decide({ id, action: "tolak", note }, "Banding ditolak.");
 
   /* ---------- pengguna ---------- */
-  const changeUserStatus = (id, status, reason, days = 0) => {
+  const changeUserStatus = async (id, status, reason, days = 0) => {
     const u = getUser(id);
     if (!u) return;
-    applyUserStatus(id, status, reason, days);
+
+    const res = await fetch("/api/admin/pengguna", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status, reason, days }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      notify(d.error || "Gagal menyimpan tindakan.");
+      return;
+    }
+
+    await load();
+
     const verb = {
       peringatan: "memberi peringatan kepada",
       suspend: "men-suspend",
@@ -177,8 +192,7 @@ const rejectAppeal = (id, note) => decide({ id, action: "tolak", note }, "Bandin
       { userId: id },
       reason,
     );
-    mailUser(id, { peringatan: "peringatan", suspend: "suspend akun", banned: "pemblokiran akun", aktif: "pemulihan akun" }[status]);
-    notify(status === "aktif" ? "Akun dipulihkan." : "Tindakan berhasil. Notifikasi email dikirim ke pengguna.");
+    notify(status === "aktif" ? "Akun dipulihkan." : "Tindakan berhasil disimpan.");
   };
 
   const newReports = reports.filter((r) => r.status === "baru").length;
