@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  User, ShoppingBag, LogOut, ChevronRight, Store,
+  User, ShoppingBag, Package, LogOut, ChevronRight, Store,
   ArrowLeft, ShieldCheck, Trash2, Key, X
 } from "lucide-react";
 import Link from "next/link";
@@ -16,6 +16,11 @@ import { fraunces } from "@/lib/fonts";
 import ChangePasswordModal from "@/components/profil/popover/ChangePasswordModal";
 import ActiveSessionsModal from "@/components/profil/popover/ActiveSessionsModal";
 import DeleteAccountModal from "@/components/profil/popover/DeleteAccountModal";
+
+const DEFAULT_AVATAR =
+  "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23D6D3D1%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2248%22%20r%3D%2224%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M18%20118c0-25.4%2020.6-44%2046-44s46%2018.6%2046%2044z%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E";
+
+const cleanUrl = (val) => (typeof val === "string" && val.trim() ? val.trim() : "");
 
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]";
@@ -97,11 +102,8 @@ export default function ProfilePopover({ isOpen, onClose }) {
     title: isSeller ? sellerStoreName : buyerName,
     subtitle: isSeller ? `${buyerName} · ${email}` : email,
     avatar: isSeller
-      ? sellerProfile.storeLogo ||
-        buyerProfile.avatar ||
-        "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23D6D3D1%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2248%22%20r%3D%2224%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M18%20118c0-25.4%2020.6-44%2046-44s46%2018.6%2046%2044z%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E"
-      : buyerProfile.avatar ||
-        "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23D6D3D1%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2248%22%20r%3D%2224%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M18%20118c0-25.4%2020.6-44%2046-44s46%2018.6%2046%2044z%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E",
+      ? cleanUrl(sellerProfile.storeLogo) || DEFAULT_AVATAR
+      : cleanUrl(buyerProfile.avatar) || DEFAULT_AVATAR,
   };
 
   const handleClose = () => {
@@ -210,6 +212,10 @@ export default function ProfilePopover({ isOpen, onClose }) {
                   <img
                     src={userData.avatar}
                     alt={userData.title}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = DEFAULT_AVATAR;
+                    }}
                     className="h-[52px] w-[52px] rounded-full border-2 border-[#D85834] object-cover transition-transform duration-200 hover:scale-105"
                   />
                 </button>
@@ -219,14 +225,6 @@ export default function ProfilePopover({ isOpen, onClose }) {
                     {userData.title}
                   </h4>
                   <p className="mt-0.5 truncate text-[11px] text-stone-500">{userData.subtitle}</p>
-
-                  <button
-                    type="button"
-                    onClick={handleEditProfile}
-                    className={`mt-1.5 inline-block rounded-full bg-stone-900 px-3 py-1 text-[10px] font-bold text-white transition-colors duration-200 hover:bg-[#D85834] ${focusRing}`}
-                  >
-                    {isSeller ? "Edit Profil Toko" : "Edit Profil"}
-                  </button>
                 </div>
               </div>
             </div>
@@ -239,7 +237,13 @@ export default function ProfilePopover({ isOpen, onClose }) {
                 <ChevronRight size={16} className="text-stone-400" />
               </button>
 
-              {!isSeller && (
+              {isSeller ? (
+                <Link href="/penjual/produk" onClick={handleClose} className={rowBase}>
+                  <span className="flex items-center gap-3">
+                    <Package size={18} className="text-[#D85834]" /> Produk Saya
+                  </span>
+                </Link>
+              ) : (
                 <Link href="/pembeli/pesanan" onClick={handleClose} className={rowBase}>
                   <span className="flex items-center gap-3">
                     <ShoppingBag size={18} className="text-[#D85834]" /> Pesanan Saya

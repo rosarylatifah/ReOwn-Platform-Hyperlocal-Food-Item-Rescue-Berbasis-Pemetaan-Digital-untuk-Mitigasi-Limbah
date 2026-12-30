@@ -16,6 +16,11 @@ const scallops =
   "radial-gradient(circle at 24px 0, #D85834 23px, transparent 24px) 0 0 / 96px 24px repeat-x, " +
   "radial-gradient(circle at 24px 0, #FFF0C9 23px, transparent 24px) 48px 0 / 96px 24px repeat-x";
 
+const DEFAULT_AVATAR =
+  "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23D6D3D1%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2248%22%20r%3D%2224%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M18%20118c0-25.4%2020.6-44%2046-44s46%2018.6%2046%2044z%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E";
+
+const cleanUrl = (val) => (typeof val === "string" && val.trim() ? val.trim() : "");
+
 export default function MyStorePreview() {
   const { sellerProfile } = useSellerProfile();
   const { saved, storeProducts, loading } = useStoreProducts(sellerProfile.storeName);
@@ -31,6 +36,9 @@ export default function MyStorePreview() {
   if (loading) return <p className="p-10 text-sm text-stone-500">Memuat tampilan toko...</p>;
   if (!saved) return <p className="p-10 text-sm text-stone-500">Simpan profil toko dulu untuk melihat tampilannya.</p>;
 
+  const storeAvatar =
+    cleanUrl(saved.avatar) || cleanUrl(sellerProfile?.storeLogo) || DEFAULT_AVATAR;
+
   return (
     <>
     <SellerNavbar />
@@ -45,11 +53,15 @@ export default function MyStorePreview() {
           <div className="h-6" style={{ background: scallops }} />
         </div>
         <div className="flex flex-wrap items-start gap-10 px-12 pb-24">
-          {saved.avatar ? (
-            <img src={saved.avatar} alt="" className="relative -mt-16 h-40 w-40 rounded-full border-[5px] border-white object-cover shadow-lg" />
-          ) : (
-            <div className="relative -mt-16 h-40 w-40 rounded-full border-[5px] border-white bg-stone-200 shadow-lg" />
-          )}
+          <img
+            src={storeAvatar}
+            alt={saved.name || "Logo toko"}
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = DEFAULT_AVATAR;
+            }}
+            className="relative -mt-16 h-40 w-40 rounded-full border-[5px] border-white object-cover shadow-lg"
+          />
           <div className="min-w-[240px] flex-1 space-y-2 pt-6 text-[13px] text-stone-600">
             <h1 className={`${fraunces.className} text-2xl font-bold text-stone-900`}>{saved.name}</h1>
             <p className="flex items-center gap-1.5"><Package size={14} color="#D85834" /> {storeProducts.length} produk tersedia</p>

@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Camera, Lock, Mail, Phone, MapPin, User } from "lucide-react";
+import AvatarPreviewModal from "@/components/profil/edit/AvatarPreviewModal";
 
 const DEFAULT_AVATAR =
   "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23D6D3D1%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2248%22%20r%3D%2224%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M18%20118c0-25.4%2020.6-44%2046-44s46%2018.6%2046%2044z%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E";
@@ -21,31 +22,52 @@ export default function BuyerProfileForm({
   fileInputRef,
   onImageChange,
 }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const avatarSrc = form.avatar || DEFAULT_AVATAR;
+  const hasCustomAvatar = Boolean(form.avatar && form.avatar !== DEFAULT_AVATAR);
+
+  const handleRemoveAvatar = () => {
+    setForm((f) => ({ ...f, avatar: "" }));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-4 pb-1">
-        <img
-          src={form.avatar || DEFAULT_AVATAR}
-          alt={form.name || "Foto Profil Pembeli"}
-          className="h-16 w-16 shrink-0 rounded-full border-2 border-[#D85834] object-cover"
+      <div className="flex justify-center pb-2 pt-1">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={onImageChange}
+          className="hidden"
         />
-        <div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={onImageChange}
-            className="hidden"
+        <button
+          type="button"
+          onClick={() => setPreviewOpen(true)}
+          aria-label="Lihat foto profil"
+          className={`group relative h-24 w-24 shrink-0 rounded-full transition-transform active:scale-95 ${focusRing}`}
+        >
+          <img
+            src={avatarSrc}
+            alt={form.name || "Foto Profil Pembeli"}
+            className="h-full w-full rounded-full border-2 border-[#D85834] object-cover"
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className={`inline-flex items-center gap-2 rounded-full border border-[#D85834] bg-white px-4 py-2 text-xs font-bold text-[#D85834] transition-colors hover:bg-[#FBE9E2] ${focusRing}`}
-          >
-            <Camera size={14} /> Ubah &amp; Crop Foto Profil
-          </button>
-        </div>
+          <span className="absolute inset-0 rounded-full bg-black/0 transition-colors group-hover:bg-black/20" />
+          <span className="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-[#D85834] text-white shadow-sm">
+            <Camera size={13} />
+          </span>
+        </button>
       </div>
+
+      <AvatarPreviewModal
+        isOpen={previewOpen}
+        src={avatarSrc}
+        title={form.name || "Foto Profil"}
+        hasCustomImage={hasCustomAvatar}
+        onClose={() => setPreviewOpen(false)}
+        onEdit={() => fileInputRef.current?.click()}
+        onRemove={handleRemoveAvatar}
+      />
 
       <div>
         <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-stone-800">

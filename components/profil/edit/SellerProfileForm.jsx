@@ -1,9 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import dynamic from "next/dynamic";
 import { Camera, Lock, Mail, Phone, Store, MapPin } from "lucide-react";
 import StoreDisplayFields from "@/components/profil/edit/StoreDisplayFields";
+import AvatarPreviewModal from "@/components/profil/edit/AvatarPreviewModal";
 
 const StoreRadiusMap = dynamic(() => import("@/components/penjual/StoreRadiusMap"), {
   ssr: false,
@@ -38,31 +39,52 @@ export default function SellerStoreForm({
   onPinChange,
   radiusMeters,
 }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const logoSrc = form.storeLogo || DEFAULT_AVATAR;
+  const hasCustomLogo = Boolean(form.storeLogo && form.storeLogo !== DEFAULT_AVATAR);
+
+  const handleRemoveLogo = () => {
+    setForm((f) => ({ ...f, storeLogo: "" }));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-4 pb-1">
-        <img
-          src={form.storeLogo || DEFAULT_AVATAR}
-          alt={form.storeName || "Logo Toko"}
-          className="h-16 w-16 shrink-0 rounded-full border-2 border-[#D85834] object-cover"
+      <div className="flex justify-center pb-2 pt-1">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={onImageChange}
+          className="hidden"
         />
-        <div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={onImageChange}
-            className="hidden"
+        <button
+          type="button"
+          onClick={() => setPreviewOpen(true)}
+          aria-label="Lihat logo toko"
+          className={`group relative h-24 w-24 shrink-0 rounded-full transition-transform active:scale-95 ${focusRing}`}
+        >
+          <img
+            src={logoSrc}
+            alt={form.storeName || "Logo Toko"}
+            className="h-full w-full rounded-full border-2 border-[#D85834] object-cover"
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className={`inline-flex items-center gap-2 rounded-full border border-[#D85834] bg-white px-4 py-2 text-xs font-bold text-[#D85834] transition-colors hover:bg-[#FBE9E2] ${focusRing}`}
-          >
-            <Camera size={14} /> Ubah &amp; Crop Logo Toko
-          </button>
-        </div>
+          <span className="absolute inset-0 rounded-full bg-black/0 transition-colors group-hover:bg-black/20" />
+          <span className="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-[#D85834] text-white shadow-sm">
+            <Camera size={13} />
+          </span>
+        </button>
       </div>
+
+      <AvatarPreviewModal
+        isOpen={previewOpen}
+        src={logoSrc}
+        title={form.storeName || "Logo Toko"}
+        hasCustomImage={hasCustomLogo}
+        onClose={() => setPreviewOpen(false)}
+        onEdit={() => fileInputRef.current?.click()}
+        onRemove={handleRemoveLogo}
+      />
 
       <div>
         <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-stone-700">

@@ -321,7 +321,7 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
       { syncProducts: true, activateSeller: true }
     );
 
-    setToastMessage(`Profil toko "${trimmedStoreName}" berhasil disimpan!`);
+    setToastMessage("Profil toko berhasil diperbarui!");
     setTimeout(() => onClose(), 650);
   };
 
