@@ -20,7 +20,7 @@ import Link from "next/link";
 import { askConfirm } from "@/components/ui/askConfirm";
 
 const DEFAULT_AVATAR =
-  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80";
+  "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23D6D3D1%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2248%22%20r%3D%2224%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M18%20118c0-25.4%2020.6-44%2046-44s46%2018.6%2046%2044z%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E";
 
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D85834]";
@@ -130,12 +130,20 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
 
   useEffect(() => {
     if (!isOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     setErrorMsg("");
     setToastMessage("");
     setSelectedImageForCrop(null);
     setCrop(undefined);
     setCompletedCrop(null);
-    
 
     setForm({
       email: accountEmail,
@@ -260,6 +268,10 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
     handleCancelCrop();
   };
 
+  const handleAnchorChange = useCallback((nextAnchor) => {
+    setAnchor(nextAnchor);
+  }, []);
+
   const handlePinChange = useCallback((nextPin) => {
     setPin(nextPin);
   }, []);
@@ -379,6 +391,7 @@ export default function SellerProfileDrawer({ isOpen: isOpenProp, onClose: onClo
                   onClearError={clearError}
                   anchor={anchor}
                   pin={pin}
+                  onAnchorChange={handleAnchorChange}
                   onPinChange={handlePinChange}
                   radiusMeters={STORE_RADIUS_LIMIT_M}
                 />

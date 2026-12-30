@@ -96,13 +96,12 @@ export default function ProfilePopover({ isOpen, onClose }) {
   const userData = {
     title: isSeller ? sellerStoreName : buyerName,
     subtitle: isSeller ? `${buyerName} · ${email}` : email,
-    bio: isSeller ? sellerProfile.storeBio || "" : "",
     avatar: isSeller
       ? sellerProfile.storeLogo ||
         buyerProfile.avatar ||
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
+        "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23D6D3D1%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2248%22%20r%3D%2224%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M18%20118c0-25.4%2020.6-44%2046-44s46%2018.6%2046%2044z%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E"
       : buyerProfile.avatar ||
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+        "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22%23D6D3D1%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2248%22%20r%3D%2224%22%20fill%3D%22%23FFFFFF%22%2F%3E%3Cpath%20d%3D%22M18%20118c0-25.4%2020.6-44%2046-44s46%2018.6%2046%2044z%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E",
   };
 
   const handleClose = () => {
@@ -220,11 +219,6 @@ export default function ProfilePopover({ isOpen, onClose }) {
                     {userData.title}
                   </h4>
                   <p className="mt-0.5 truncate text-[11px] text-stone-500">{userData.subtitle}</p>
-                  {isSeller && userData.bio && (
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-stone-600">
-                      {userData.bio}
-                    </p>
-                  )}
 
                   <button
                     type="button"
