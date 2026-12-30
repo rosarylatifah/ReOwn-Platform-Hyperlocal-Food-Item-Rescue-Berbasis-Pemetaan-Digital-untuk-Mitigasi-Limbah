@@ -109,7 +109,7 @@ export function buildCalendarCells(year, monthIndex) {
 }
 
 export function useRescueDonut() {
-  const { orders } = useOrders();
+  const { sellerOrders: orders } = useOrders();
   const [activeCategory, setActiveCategory] = useState("food");
 
   const [mounted, setMounted] = useState(false);
