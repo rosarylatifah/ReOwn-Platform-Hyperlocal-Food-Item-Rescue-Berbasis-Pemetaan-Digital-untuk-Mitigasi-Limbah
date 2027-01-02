@@ -18,6 +18,7 @@ const EMPTY_FORM = {
   stock: "5",
   expiryAt: "",
   urgencyAt: "",
+  segeraAt: "",
   description: "",
   useCustomMap: false,
   geoSource: "profile",
@@ -102,6 +103,7 @@ export function useProductManager() {
       stock: String(product.stock ?? 5),
       expiryAt: product.expiryAt || "",
       urgencyAt: product.urgencyAt || "",
+      segeraAt: product.segeraAt || "",
       description: product.description || "",
       useCustomMap: false,
       geoSource: "profile",
@@ -149,8 +151,21 @@ export function useProductManager() {
       return false;
     }
 
-    const segeraAt = joinDT(formData.segeraDate, formData.segeraTime);
+    const resolvedUrgencyAt = isFoodItem
+      ? formData.urgencyAt ||
+        toLocalInput(new Date(new Date(formData.expiryAt).getTime() - 8 * 3600 * 1000))
+      : "";
+
+    const segeraAt = isFoodItem
+      ? formData.segeraAt || ""
+      : joinDT(formData.segeraDate, formData.segeraTime);
     const mendesakAt = joinDT(formData.mendesakDate, formData.mendesakTime);
+
+    if (isFoodItem && segeraAt && new Date(segeraAt) >= new Date(resolvedUrgencyAt)) {
+      notice("Waktu mulai Segera (Diskon) harus sebelum waktu masuk Mendesak (Gratis)!");
+      return false;
+    }
+
     if (!isFoodItem && formData.autoSchedule) {
       if (!formData.segeraDate && !formData.mendesakDate) {
         notice("Isi minimal satu tanggal untuk status otomatis, atau matikan opsinya.");
@@ -190,12 +205,9 @@ export function useProductManager() {
       lat: point?.lat ?? existing?.lat ?? areaFallback.lat,
       lng: point?.lng ?? existing?.lng ?? areaFallback.lng,
       expiryAt: isFoodItem ? formData.expiryAt : "",
-      urgencyAt: isFoodItem
-        ? formData.urgencyAt ||
-          toLocalInput(new Date(new Date(formData.expiryAt).getTime() - 8 * 3600 * 1000))
-        : "",
+      urgencyAt: resolvedUrgencyAt,
       autoSchedule: !isFoodItem && !!formData.autoSchedule,
-      segeraAt: !isFoodItem && formData.autoSchedule ? segeraAt : "",
+      segeraAt: isFoodItem ? segeraAt : formData.autoSchedule ? segeraAt : "",
       mendesakAt: !isFoodItem && formData.autoSchedule ? mendesakAt : "",
     };
 

@@ -112,7 +112,7 @@ function readUserSessions(email) {
 
 function upsertUserSessionRecord(email, record) {
   const clean = String(email || "").trim().toLowerCase();
-  if (!clean || !record ?.sessionId) return [];
+  if (!clean || !record?.sessionId) return [];
   const map = readSessionsMap();
   const currentList = Array.isArray(map[clean]) ? map[clean] : [];
   const validList = currentList.filter((item) => !isSessionExpired(item));
@@ -220,7 +220,7 @@ export function AuthProvider({
     const initialSession = readSession();
     setUser(initialSession);
     setAdminUser(readAdminSession());
-    if (initialSession ?.email) {
+    if (initialSession?.email) {
       const list = upsertUserSessionRecord(initialSession.email, initialSession);
       setActiveSessions(list);
     } else {
@@ -232,11 +232,11 @@ export function AuthProvider({
       if (e.key === SESSION_KEY) {
         const nextSess = readSession();
         setUser(nextSess);
-        setActiveSessions(nextSess ?.email ? readUserSessions(nextSess.email) : []);
+        setActiveSessions(nextSess?.email ? readUserSessions(nextSess.email) : []);
       }
       if (e.key === SESSIONS_MAP_KEY) {
         const curSess = readSession();
-        if (curSess ?.email) {
+        if (curSess?.email) {
           setActiveSessions(readUserSessions(curSess.email));
         }
       }
@@ -250,17 +250,28 @@ export function AuthProvider({
     if (!user?.email) return;
     const check = () => {
       if (document.visibilityState !== "visible") return;
-      fetch("/api/auth/me").then((r) => {
-        if (r.status !== 401) return;
-        clearUserSessionStorage();
-        setUser(null);
-        window.location.href = "/masuk?expired=1";
+      fetch("/api/auth/me").then(async (r) => {
+        if (r.status === 401) {
+          clearUserSessionStorage();
+          setUser(null);
+          window.location.href = "/masuk?expired=1";
+          return;
+        }
+        if (!r.ok) return;
+        const { user: u } = await r.json().catch(() => ({}));
+        if (u?.id != null && Number(user.id) !== Number(u.id)) {
+          const next = { ...user, id: u.id, storeName: u.storeName || user.storeName };
+          try {
+            localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+          } catch {}
+          setUser(next);
+        }
       }).catch(() => {});
     };
     check();
     const t = setInterval(check, 30000);
     return () => clearInterval(t);
-  }, [user?.email]);
+  }, [user?.email, user?.id]);
 
   useEffect(() => {
     if (!readAdminSession()) return;
@@ -478,6 +489,7 @@ export function AuthProvider({
         };
 
         const session = {
+          id: u.id,
           nama: u.nama,
           email: u.email,
           telepon: u.telepon || "",
@@ -543,17 +555,17 @@ export function AuthProvider({
     setAdminUser(null);
   }, []);
 
-const logout = useCallback(() => {
-fetch("/api/auth/logout", { method: "POST" })
-  .catch(() => {})
-  .finally(() => window.dispatchEvent(new Event("reown:auth-changed")));
-  if (user?.email) {
-    removeUserSessionRecord(user.email, user.sessionId);
-  }
-  clearUserSessionStorage();
-  setUser(null);
-  setActiveSessions([]);
-}, [user]);
+  const logout = useCallback(() => {
+    fetch("/api/auth/logout", { method: "POST" })
+      .catch(() => {})
+      .finally(() => window.dispatchEvent(new Event("reown:auth-changed")));
+    if (user?.email) {
+      removeUserSessionRecord(user.email, user.sessionId);
+    }
+    clearUserSessionStorage();
+    setUser(null);
+    setActiveSessions([]);
+  }, [user]);
 
   const revokeSession = useCallback(
     (id) => {
@@ -677,7 +689,7 @@ fetch("/api/auth/logout", { method: "POST" })
       changePassword,
       switchRole,
       deleteAccount,
-      serverSessions, 
+      serverSessions,
       loadSessions,
     ]
   );

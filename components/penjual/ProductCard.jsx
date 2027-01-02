@@ -66,15 +66,15 @@ export function getEffectiveUrgency(item, nowMs = Date.now()) {
 
       if (nowMs >= urgentThresholdTs) return 'Mendesak';
 
-      const segeraThresholdTs = urgentThresholdTs - 12 * 3600 * 1000;
-      if (nowMs >= segeraThresholdTs) return 'Segera';
-    }
+      const customSegeraTs = parseTimestamp(item.segeraAt);
+      const segeraThresholdTs =
+        customSegeraTs !== null
+          ? customSegeraTs
+          : urgentThresholdTs - 12 * 3600 * 1000;
 
-    const hasDiscount =
-      Boolean(item.discountPrice) &&
-      String(item.discountPrice).toLowerCase() !== 'gratis' &&
-      String(item.discountPrice).replace(/[^0-9]/g, '') !== '0';
-    if (hasDiscount) return 'Segera';
+      if (nowMs >= segeraThresholdTs) return 'Segera';
+      return 'Normal';
+    }
 
     const rawFoodUrgency = String(item.urgency || 'Normal').toLowerCase().trim();
     if (rawFoodUrgency === 'mendesak' || rawFoodUrgency === 'expired') return 'Mendesak';

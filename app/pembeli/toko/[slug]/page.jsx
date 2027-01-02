@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useRouter } from 'next/navigation';
 import { MapPin, Phone, Package, ArrowLeft, Store, Search } from 'lucide-react';
 import { useStoreProducts } from '@/lib/pembeli/useStoreProducts';
@@ -104,7 +105,7 @@ export default function StoreDetailPage() {
               className="relative -mt-16 h-40 w-40 shrink-0 rounded-full border-[5px] border-white object-cover shadow-lg shrink-0 rounded-full border-[5px] border-white object-cover shadow-lg"
             />
 
-            <div className="	min-w-[240px] flex-1 space-y-2 pt-6">
+            <div className="min-w-[240px] flex-1 space-y-2 pt-6">
               <h1 className="m-0 text-2xl font-bold text-[#1A1A1A]" style={{ fontFamily: 'Fraunces, serif' }}>
                 {storeInfo.name}
               </h1>
@@ -202,25 +203,30 @@ export default function StoreDetailPage() {
       </div>
 
       {/* MODAL DETAIL PRODUK */}
-      {selectedProduct && (
-        <ProductDetail
-          product={selectedProduct}
-          onClose={() => setSelectedProduct(null)}
-          onAddToCart={(prodWithQty) => {
-            addToCart(prodWithQty, prodWithQty.quantity || 1);
-            alert(`Berhasil menambahkan ${prodWithQty.quantity || 1}x ${prodWithQty.name} ke keranjang!`);
-            setSelectedProduct(null);
-          }}
-        />
-      )}
+      {selectedProduct &&
+        createPortal(
+          <ProductDetail
+            product={selectedProduct}
+            onClose={() => setSelectedProduct(null)}
+            onReport={() => setReportingProduct(selectedProduct)}
+            onAddToCart={(prodWithQty) => {
+              addToCart(prodWithQty, prodWithQty.quantity || 1);
+              alert(`Berhasil menambahkan ${prodWithQty.quantity || 1}x ${prodWithQty.name} ke keranjang!`);
+              setSelectedProduct(null);
+            }}
+          />,
+          document.body
+        )}
 
       {/* MODAL LAPORAN PRODUK */}
-      {reportingProduct && (
-        <ReportModal
-          product={reportingProduct}
-          onClose={() => setReportingProduct(null)}
-        />
-      )}
+      {reportingProduct &&
+        createPortal(
+          <ReportModal
+            product={reportingProduct}
+            onClose={() => setReportingProduct(null)}
+          />,
+          document.body
+        )}
     </div>
   );
 }

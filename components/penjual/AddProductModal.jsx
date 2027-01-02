@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { X, MapPin } from "lucide-react";
 import { fraunces } from "@/lib/fonts";
 import { compressImage } from "@/lib/productHelper";
@@ -27,16 +27,40 @@ export default function ProductModal({
   onSubmit,
 }) {
   const [uploadMsg, setUploadMsg] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+
+  // Kunci scroll halaman belakang selama modal terbuka
+  useEffect(() => {
+    if (!isOpen) return;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, [isOpen]);
+
+  // Bersihkan status upload saat modal dibuka/ditutup
+  useEffect(() => {
+    if (!isOpen) {
+      setUploadMsg("");
+      setIsUploading(false);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const isFood = formData.category === "Makanan";
-  const expiryAt = formData.expiryAt ?? "";
+  const segeraAt = formData.segeraAt ?? "";
   const urgencyAt = formData.urgencyAt ?? "";
+  const expiryAt = formData.expiryAt ?? "";
 
   const errors = validateExpiry(formData);
   const expiryErr = expiryAt ? errors.expiryAt : null;
   const urgencyErr = urgencyAt ? errors.urgencyAt : null;
+  const segeraErr =
+    isFood && segeraAt && urgencyAt && new Date(segeraAt) >= new Date(urgencyAt)
+      ? "Waktu mulai Segera harus sebelum waktu masuk Mendesak."
+      : null;
 
   const useCustomMap = !!formData.useCustomMap;
 
@@ -230,7 +254,23 @@ export default function ProductModal({
           {isFood && (
             <div className="flex flex-col gap-3.5 rounded-2xl border border-amber-200 bg-[#FFF7E9] p-3.5">
               <div>
-                <label className={labelClass} htmlFor="pm-urgency">Batas Urgensi Segera</label>
+                <label className={labelClass} htmlFor="pm-segera">Mulai Segera (Diskon)</label>
+                <input
+                  id="pm-segera"
+                  type="datetime-local"
+                  value={segeraAt}
+                  onChange={(e) => setFormData({ ...formData, segeraAt: e.target.value })}
+                  aria-invalid={segeraErr ? true : undefined}
+                  className={fieldClass}
+                />
+                {segeraErr && <p className={errClass} role="alert">{segeraErr}</p>}
+                <p className="mt-1 text-xs text-stone-600">
+                  Opsional. Sebelum waktu ini status <b>Normal</b> (harga normal). Kosongkan untuk otomatis <b>12 jam sebelum Mendesak</b>.
+                </p>
+              </div>
+
+              <div>
+                <label className={labelClass} htmlFor="pm-urgency">Mulai Mendesak (Gratis)</label>
                 <input
                   id="pm-urgency"
                   type="datetime-local"
@@ -241,7 +281,7 @@ export default function ProductModal({
                 />
                 {urgencyErr && <p className={errClass} role="alert">{urgencyErr}</p>}
                 <p className="mt-1 text-xs text-stone-600">
-                  Opsional. Kosongkan untuk otomatis <b>8 jam sebelum kadaluarsa</b>. Saat batas ini tercapai, status jadi <b>Mendesak (Gratis)</b>.
+                  Opsional. Saat batas ini tercapai, status jadi <b>Mendesak (Gratis)</b>. Kosongkan untuk otomatis <b>8 jam sebelum kadaluarsa</b>.
                 </p>
               </div>
 
@@ -314,10 +354,12 @@ export default function ProductModal({
             <input
               type="file"
               accept="image/*"
+              disabled={isUploading}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 setUploadMsg("");
+                setIsUploading(true);
                 try {
                   const dataUrl = await compressImage(file);
                   const blob = await (await fetch(dataUrl)).blob();
@@ -325,18 +367,25 @@ export default function ProductModal({
                   fd.append("file", blob, "foto.jpg");
                   const res = await fetch("/api/upload", { method: "POST", body: fd });
                   const body = await res.json().catch(() => ({}));
-                  if (!res.ok) {
+                  if (!res.ok || !body.url) {
                     setUploadMsg(body.error || "Gagal mengunggah foto.");
                     return;
                   }
                   setFormData((f) => ({ ...f, image: body.url }));
                 } catch {
                   setUploadMsg("Gagal mengunggah foto.");
+                } finally {
+                  setIsUploading(false);
                 }
               }}
               className={fieldClass}
             />
 
+            {isUploading && (
+              <p className="mt-1.5 text-xs font-semibold text-amber-700">
+                Mengunggah foto, mohon tunggu sebentar...
+              </p>
+            )}
             {uploadMsg && <p className={errClass} role="alert">{uploadMsg}</p>}
             {formData.image && (
               <img src={formData.image} alt="Pratinjau" className="mt-2 h-24 w-24 rounded-xl object-cover" />
@@ -345,9 +394,14 @@ export default function ProductModal({
 
           <button
             type="submit"
-            className="mt-2.5 rounded-xl bg-[#F23A10] px-3 py-3 text-[13px] font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#95F57C] hover:text-stone-900 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16A34A]"
+            disabled={isUploading}
+            className="mt-2.5 rounded-xl bg-[#F23A10] px-3 py-3 text-[13px] font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#95F57C] hover:text-stone-900 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16A34A] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:bg-[#F23A10] disabled:hover:text-white"
           >
-            {editingProductId ? "Simpan Perubahan" : "Publikasi Produk"}
+            {isUploading
+              ? "Mengunggah foto..."
+              : editingProductId
+                ? "Simpan Perubahan"
+                : "Publikasi Produk"}
           </button>
         </form>
       </div>

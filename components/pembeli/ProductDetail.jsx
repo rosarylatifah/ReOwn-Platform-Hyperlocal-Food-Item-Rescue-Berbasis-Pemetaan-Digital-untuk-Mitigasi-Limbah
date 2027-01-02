@@ -11,6 +11,7 @@ import {
   AlertCircle,
   MessageCircle,
 } from "lucide-react";
+import { useAuth } from "@/lib/auth";
 import { useCart } from "@/app/pembeli/context/cart";
 import { useChat } from "@/app/context/chat";
 import { useBuyerProfile } from "@/app/pembeli/context/buyerProfile";
@@ -33,8 +34,15 @@ function WhatsAppIcon({ size = 18 }) {
   );
 }
 
-export default function ProductDetail({ product, onClose, onAddToCart, onReport }) {
+export default function ProductDetail({
+  product,
+  onClose,
+  onAddToCart,
+  onReport,
+  isPreview = false,
+}) {
   const router = useRouter();
+  const { user } = useAuth();
   const { getItemQuantityInCart, getProductStock, addToCart } = useCart();
   const { requestOpenChat } = useChat();
   const { buyerProfile } = useBuyerProfile();
@@ -58,6 +66,11 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
 
   if (!product) return null;
 
+  const ownerId = product.sellerId ?? product.storeId;
+  const isOwnProduct =
+    isPreview ||
+    (user?.id != null && ownerId != null && Number(ownerId) === Number(user.id));
+
   const totalStock = getProductStock ? getProductStock(product) : product.stock || 5;
   const quantityInCart = getItemQuantityInCart(product.id);
   const availableStock = totalStock - quantityInCart;
@@ -74,14 +87,17 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
   const waUrl = buildWhatsAppUrl(rawPhone, { storeName, productName: product.name });
 
   const handleIncrease = () => {
+    if (isOwnProduct) return;
     if (quantity < availableStock) setQuantity((prev) => prev + 1);
   };
 
   const handleDecrease = () => {
+    if (isOwnProduct) return;
     if (quantity > 1) setQuantity((prev) => prev - 1);
   };
 
   const handleAddToCart = () => {
+    if (isOwnProduct) return;
     if (availableStock <= 0) {
       alert("Stok produk ini di keranjang kamu sudah mencapai batas maksimal!");
       return;
@@ -97,7 +113,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
   };
 
   const handleOpenWebsiteChat = () => {
-    
+    if (isOwnProduct) return;
     setContactNotice("");
     const img = String(product.image || "");
     requestOpenChat?.({
@@ -122,6 +138,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
   };
 
   const handleOpenWhatsApp = () => {
+    if (isOwnProduct) return;
     if (!waUrl) {
       setContactNotice("Nomor WA penjual belum tersedia.");
       return;
@@ -175,28 +192,28 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
         .btn-cart:active:not(:disabled) {
           transform: scale(0.98);
         }
-        .btn-contact:hover {
+        .btn-contact:hover:not(:disabled) {
           background-color: #d95a36 !important;
           border-color: #d95a36 !important;
           color: #ffffff !important;
           box-shadow: 0 8px 20px rgba(217, 90, 54, 0.28) !important;
           transform: translateY(-1px);
         }
-        .btn-contact:active {
+        .btn-contact:active:not(:disabled) {
           transform: scale(0.98);
         }
         .btn-close:hover {
           background-color: #e5e7eb !important;
           color: #1a1a1a !important;
         }
-        .btn-wa-mini:hover {
+        .btn-wa-mini:hover:not(:disabled) {
           background-color: #16a34a !important;
           border-color: #16a34a !important;
           color: #ffffff !important;
           box-shadow: 0 8px 20px rgba(22, 163, 74, 0.28) !important;
           transform: translateY(-1px);
         }
-        .btn-wa-mini:active {
+        .btn-wa-mini:active:not(:disabled) {
           transform: scale(0.96);
         }
         .store-link-btn:hover {
@@ -252,10 +269,17 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
         {onReport && (
           <button
             type="button"
-            onClick={onReport}
-            title="Laporkan produk"
+            disabled={isOwnProduct}
+            onClick={() => {
+              if (!isOwnProduct) onReport();
+            }}
+            title={isOwnProduct ? "Tidak dapat melaporkan produk kamu sendiri" : "Laporkan produk"}
             aria-label="Laporkan produk"
-            className="pd-report absolute right-[72px] top-[30px] z-[5] inline-flex h-8 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-600 shadow-md transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
+            className={`pd-report absolute right-[72px] top-[30px] z-[5] inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold shadow-md transition-colors ${
+              isOwnProduct
+                ? "cursor-not-allowed border-stone-200 bg-stone-200/80 text-stone-400 opacity-60"
+                : "border-stone-200 bg-white text-stone-600 hover:border-red-600 hover:bg-red-600 hover:text-white"
+            }`}
           >
             <AlertCircle size={14} /> Laporkan
           </button>
@@ -319,25 +343,31 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
             {product.description || `${product.name} berkualitas segar dan siap diselamatkan di toko ini.`}
           </p>
 
-          <button
-            type="button"
-            onClick={handleOpenStorePage}
-            className="store-link-btn"
-            style={{
-              width: "fit-content",
-              padding: 0,
-              border: "none",
-              background: "transparent",
-              fontSize: "13px",
-              fontWeight: "600",
-              color: "#1A1A1A",
-              marginTop: "2px",
-              cursor: "pointer",
-              textAlign: "left",
-            }}
-          >
-            {storeName}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "2px" }}>
+            <button
+              type="button"
+              onClick={handleOpenStorePage}
+              className="store-link-btn"
+              style={{
+                width: "fit-content",
+                padding: 0,
+                border: "none",
+                background: "transparent",
+                fontSize: "13px",
+                fontWeight: "600",
+                color: "#1A1A1A",
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+            >
+              {storeName}
+            </button>
+            {isOwnProduct && (
+              <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-600">
+                (Produk kamu)
+              </span>
+            )}
+          </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "12px", color: "#666" }}>
             <MapPin size={14} color="#D95A36" />
@@ -360,23 +390,31 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
             {quantityInCart > 0 && ` (${quantityInCart} porsi di keranjang)`}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "6px" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
+              marginTop: "6px",
+              opacity: isOwnProduct ? 0.5 : 1,
+            }}
+          >
             <button
               type="button"
               onClick={handleDecrease}
-              disabled={quantity <= 1 || availableStock <= 0}
+              disabled={isOwnProduct || quantity <= 1 || availableStock <= 0}
               className="btn-qty"
               style={{
                 width: "32px",
                 height: "32px",
                 borderRadius: "8px",
                 border: "1px solid #D1D5DB",
-                backgroundColor: "#FFF",
+                backgroundColor: isOwnProduct ? "#F3F4F6" : "#FFF",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                cursor: quantity <= 1 || availableStock <= 0 ? "not-allowed" : "pointer",
-                opacity: quantity <= 1 || availableStock <= 0 ? 0.5 : 1,
+                cursor: isOwnProduct || quantity <= 1 || availableStock <= 0 ? "not-allowed" : "pointer",
+                opacity: isOwnProduct || quantity <= 1 || availableStock <= 0 ? 0.5 : 1,
               }}
             >
               <Minus size={14} color="#374151" />
@@ -389,19 +427,23 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
             <button
               type="button"
               onClick={handleIncrease}
-              disabled={quantity >= availableStock || availableStock <= 0}
+              disabled={isOwnProduct || quantity >= availableStock || availableStock <= 0}
               className="btn-qty"
               style={{
                 width: "32px",
                 height: "32px",
                 borderRadius: "8px",
                 border: "1px solid #D1D5DB",
-                backgroundColor: "#FFF",
+                backgroundColor: isOwnProduct ? "#F3F4F6" : "#FFF",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                cursor: quantity >= availableStock || availableStock <= 0 ? "not-allowed" : "pointer",
-                opacity: quantity >= availableStock || availableStock <= 0 ? 0.5 : 1,
+                cursor:
+                  isOwnProduct || quantity >= availableStock || availableStock <= 0
+                    ? "not-allowed"
+                    : "pointer",
+                opacity:
+                  isOwnProduct || quantity >= availableStock || availableStock <= 0 ? 0.5 : 1,
               }}
             >
               <Plus size={14} color="#374151" />
@@ -411,7 +453,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
           <button
             type="button"
             onClick={handleAddToCart}
-            disabled={availableStock <= 0}
+            disabled={isOwnProduct || availableStock <= 0}
             className="btn-cart pd-cart"
             style={{
               marginTop: "6px",
@@ -419,11 +461,12 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
               padding: "12px",
               borderRadius: "14px",
               border: "1.5px solid transparent",
-              backgroundColor: availableStock <= 0 ? "#9CA3AF" : "#1A1A1A",
-              color: "#FFF",
+              backgroundColor: isOwnProduct ? "#D6D3D1" : availableStock <= 0 ? "#9CA3AF" : "#1A1A1A",
+              color: isOwnProduct ? "#78716C" : "#FFF",
               fontSize: "13px",
               fontWeight: "600",
-              cursor: availableStock <= 0 ? "not-allowed" : "pointer",
+              cursor: isOwnProduct || availableStock <= 0 ? "not-allowed" : "pointer",
+              opacity: isOwnProduct ? 0.75 : 1,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -432,24 +475,30 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
             }}
           >
             <ShoppingCart size={16} />
-            {availableStock <= 0 ? "Stok Tidak Mencukupi" : "+ Tambah ke Keranjang"}
+            {isOwnProduct
+              ? "+ Tambah ke Keranjang (Produk kamu)"
+              : availableStock <= 0
+                ? "Stok Tidak Mencukupi"
+                : "+ Tambah ke Keranjang"}
           </button>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "2px" }}>
             <button
               type="button"
+              disabled={isOwnProduct}
               onClick={handleOpenWebsiteChat}
               className="btn-contact"
               style={{
                 flex: 1,
                 padding: "12px",
                 borderRadius: "14px",
-                border: "1.5px solid #D95A36",
-                backgroundColor: "#FFF",
-                color: "#D95A36",
+                border: isOwnProduct ? "1.5px solid #D6D3D1" : "1.5px solid #D95A36",
+                backgroundColor: isOwnProduct ? "#F5F5F4" : "#FFF",
+                color: isOwnProduct ? "#A8A29E" : "#D95A36",
                 fontSize: "13px",
                 fontWeight: "600",
-                cursor: "pointer",
+                cursor: isOwnProduct ? "not-allowed" : "pointer",
+                opacity: isOwnProduct ? 0.65 : 1,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -463,8 +512,9 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
 
             <button
               type="button"
+              disabled={isOwnProduct}
               onClick={handleOpenWhatsApp}
-              title="Chat via WhatsApp"
+              title={isOwnProduct ? "Produk kamu sendiri" : "Chat via WhatsApp"}
               aria-label="Chat via WhatsApp"
               className="btn-wa-mini"
               style={{
@@ -472,10 +522,11 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
                 height: "44px",
                 flexShrink: 0,
                 borderRadius: "14px",
-                border: "1.5px solid #16A34A",
-                backgroundColor: "#F0FDF4",
-                color: "#16A34A",
-                cursor: "pointer",
+                border: isOwnProduct ? "1.5px solid #D6D3D1" : "1.5px solid #16A34A",
+                backgroundColor: isOwnProduct ? "#F5F5F4" : "#F0FDF4",
+                color: isOwnProduct ? "#A8A29E" : "#16A34A",
+                cursor: isOwnProduct ? "not-allowed" : "pointer",
+                opacity: isOwnProduct ? 0.65 : 1,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -486,7 +537,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onReport 
             </button>
           </div>
 
-          {contactNotice && (
+          {contactNotice && !isOwnProduct && (
             <p style={{ margin: 0, fontSize: "11px", color: "#B91C1C", fontWeight: "500" }}>
               {contactNotice}
             </p>

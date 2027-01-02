@@ -3,6 +3,7 @@
 import React from 'react';
 import { Plus, MapPin, Package, Flame } from 'lucide-react';
 import StorePopover from '../profil/StorePopover';
+import { useAuth } from '@/lib/auth';
 import { fraunces } from '@/lib/fonts';
 import { areaOf } from '@/lib/locationPrivacy';
 
@@ -33,6 +34,11 @@ export default function ProductCard({
   onSelectProduct,
   onReportProduct
 }) {
+  const { user } = useAuth();
+  const ownerId = item.sellerId ?? item.storeId;
+  const isOwnProduct =
+    user?.id != null && ownerId != null && Number(ownerId) === Number(user.id);
+
   const storeName = item.store || item.merchant || "REOWN MERCHANT";
   const effectiveUrgency = getDisplayUrgency(item.urgency);
   const isMendesak = effectiveUrgency === "Mendesak";
@@ -48,7 +54,7 @@ export default function ProductCard({
 
   return (
     <div
-            className={`font-[family-name:var(--font-body)] group relative box-border w-full rounded-2xl border border-stone-100 bg-white shadow-[0_10px_30px_rgba(120,70,30,0.08)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#D85834]/40 hover:shadow-[0_20px_44px_rgba(120,70,30,0.15)] md:rounded-[22px] ${
+      className={`font-[family-name:var(--font-body)] group relative box-border w-full rounded-2xl border border-stone-100 bg-white shadow-[0_10px_30px_rgba(120,70,30,0.08)] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#D85834]/40 hover:shadow-[0_20px_44px_rgba(120,70,30,0.15)] md:rounded-[22px] ${
         activeStorePopover === item.id ? 'z-30' : 'z-[1]'
       }`}
     >
@@ -70,7 +76,7 @@ export default function ProductCard({
       <div className="p-2.5 md:p-4">
         {/* NAMA PRODUK */}
         <h4
-                    className={`font-[family-name:var(--font-body)] font-bold line-clamp-2 min-h-[2.5em] text-[13px] leading-tight text-stone-900 transition-colors duration-200 group-hover:text-[#D85834] md:line-clamp-1 md:min-h-0 md:text-base ${
+          className={`font-[family-name:var(--font-body)] font-bold line-clamp-2 min-h-[2.5em] text-[13px] leading-tight text-stone-900 transition-colors duration-200 group-hover:text-[#D85834] md:line-clamp-1 md:min-h-0 md:text-base ${
             showStoreInfo || showLocation ? 'mb-1' : 'mb-2'
           }`}
         >
@@ -152,10 +158,18 @@ export default function ProductCard({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={(e) => { e.stopPropagation(); onAddToCart(item); }}
-              title="Tambah ke Keranjang"
-              aria-label="Tambah ke keranjang"
-              className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl border-[1.5px] border-stone-300 bg-white text-stone-900 transition-all duration-200 hover:-translate-y-0.5 hover:bg-stone-100 hover:shadow-lg active:translate-y-0 active:scale-95 ${focusRing}`}
+              disabled={isOwnProduct}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!isOwnProduct) onAddToCart(item);
+              }}
+              title={isOwnProduct ? "Ini produk tokomu sendiri" : "Tambah ke Keranjang"}
+              aria-label={isOwnProduct ? "Produk tokomu sendiri" : "Tambah ke keranjang"}
+              className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl border-[1.5px] transition-all duration-200 ${
+                isOwnProduct
+                  ? "cursor-not-allowed border-stone-200 bg-stone-100 text-stone-300"
+                  : `border-stone-300 bg-white text-stone-900 hover:-translate-y-0.5 hover:bg-stone-100 hover:shadow-lg active:translate-y-0 active:scale-95 ${focusRing}`
+              }`}
             >
               <Plus size={15} />
             </button>

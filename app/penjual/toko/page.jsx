@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, MapPin, Package, Phone, Search } from "lucide-react";
 import SellerNavbar from "@/components/penjual/SellerNavbar";
 import Footer from "@/components/common/Footer";
 import ProductCard from "@/components/pembeli/ProductCard";
+import ProductDetail from "@/components/pembeli/ProductDetail";
 import { useSellerProfile } from "@/app/penjual/context/sellerProfile";
 import StoreActions from "@/components/pembeli/StoreActions";
 import { useStoreProducts } from "@/lib/pembeli/useStoreProducts";
@@ -28,10 +30,11 @@ export default function MyStorePreview() {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState("Semua");
+  const [selectedProduct, setSelectedProduct] = useState(null);
+
   const visible = storeProducts.filter(
     (p) => (cat === "Semua" || p.category === cat) && p.name.toLowerCase().includes(query.trim().toLowerCase())
   );
-  const previewOnly = () => alert("Ini pratinjau. Tombol ini hanya berfungsi untuk pembeli.");
 
   if (loading) return <p className="p-10 text-sm text-stone-500">Memuat tampilan toko...</p>;
   if (!saved) return <p className="p-10 text-sm text-stone-500">Simpan profil toko dulu untuk melihat tampilannya.</p>;
@@ -90,10 +93,29 @@ export default function MyStorePreview() {
       {visible.length === 0 && <p className="text-sm text-stone-500">Tidak ada produk yang cocok.</p>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-[22px]">
         {visible.map((item) => (
-          <ProductCard key={item.id} item={item} isPromo={false} showStoreInfo={false} showLocation={false}
-            onAddToCart={previewOnly} onSelectProduct={previewOnly} onReportProduct={previewOnly} />
+          <ProductCard
+            key={item.id}
+            item={item}
+            isPromo={false}
+            showStoreInfo={false}
+            showLocation={false}
+            onAddToCart={() => {}}
+            onSelectProduct={(prod) => setSelectedProduct(prod)}
+            onReportProduct={() => {}}
+          />
         ))}
       </div>
+
+      {selectedProduct &&
+        createPortal(
+          <ProductDetail
+            product={selectedProduct}
+            isPreview={true}
+            onClose={() => setSelectedProduct(null)}
+            onReport={() => {}}
+          />,
+          document.body
+        )}
     </main>
     <Footer />
     </>

@@ -156,9 +156,11 @@ export default function BuyerProducts() {
       const d = calculateDistance(userLoc.lat, userLoc.lng, a.lat, a.lng);
       return { ...p, distanceKm: d, distance: `${d.toFixed(1)} km` };
     });
-    const rank = (p) => (p.urgency === 'Mendesak' ? 0 : 1);
+    const rank = (p) => (p.urgency === 'Mendesak' ? 0 : p.urgency === 'Segera' ? 1 : 2);
     withDistance.sort(
-      (a, b) => rank(a) - rank(b) || (selectedCategory === 'Terdekat' ? a.distanceKm - b.distanceKm : 0)
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (selectedCategory === 'Terdekat' ? a.distanceKm - b.distanceKm : 0)
     );
     return withDistance;
   }, [filteredProducts, selectedCategory, userLoc.lat, userLoc.lng]);

@@ -21,7 +21,8 @@ export function CartProvider({ children }) {
   const [version, setVersion] = useState(0);
   const rowsRef = useRef([]);
   const queue = useRef(Promise.resolve());
-  const email = useAuth().user?.email;
+  const { user } = useAuth();
+  const email = user?.email;
   const { orders, placeOrders, cancelOrder: cancelOrderInStore } = useOrders();
 
   const apply = (next) => {
@@ -81,6 +82,10 @@ export function CartProvider({ children }) {
   };
 
   const addToCart = (product, quantity = 1) => {
+    const ownerId = product.sellerId ?? product.storeId;
+    if (user?.id != null && ownerId != null && Number(ownerId) === Number(user.id)) {
+      return false;
+    }
     const current = findRow(product.id);
     const next = (current?.quantity || 0) + quantity;
     const stock = getProductStock(product);
