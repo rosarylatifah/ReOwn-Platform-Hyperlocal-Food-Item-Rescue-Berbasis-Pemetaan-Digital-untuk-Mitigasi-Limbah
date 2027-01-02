@@ -29,6 +29,9 @@ export async function PUT(req) {
   // hanya terima foto hasil /api/upload
   const upload = (v) => (/^\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(v) ? v : null);
   const avatar = upload(b.avatar);
+  const alamat = text(b.alamat, 255);
+  const lat = coord(b.lat, 90);
+  const lng = coord(b.lng, 180);
 
   const conn = await db.getConnection();
   try {
@@ -39,13 +42,16 @@ export async function PUT(req) {
         "ON DUPLICATE KEY UPDATE nama = VALUES(nama), telepon = VALUES(telepon), alamat = VALUES(alamat), bio = VALUES(bio), " +
         "avatar = VALUES(avatar), lat = VALUES(lat), lng = VALUES(lng), anchor_lat = VALUES(anchor_lat), anchor_lng = VALUES(anchor_lng), " +
         "banner = VALUES(banner), show_phone = VALUES(show_phone), show_address = VALUES(show_address)",
-      [user.id, b.role, nama, text(b.telepon, 20), text(b.alamat, 255), text(b.bio, 220), avatar,
-       coord(b.lat, 90), coord(b.lng, 180), coord(b.anchorLat, 90), coord(b.anchorLng, 180),
+      [user.id, b.role, nama, text(b.telepon, 20), alamat, text(b.bio, 220), avatar,
+       lat, lng, coord(b.anchorLat, 90), coord(b.anchorLng, 180),
        upload(b.banner), b.showPhone === true ? 1 : 0, b.showAddress === true ? 1 : 0]
     );
     if (b.role === "penjual") {
       await conn.execute("UPDATE users SET store_name = ? WHERE id = ?", [nama, user.id]);
-      await conn.execute("UPDATE products SET store_name = ? WHERE seller_id = ?", [nama, user.id]);
+      await conn.execute(
+        "UPDATE products SET store_name = ?, location = COALESCE(?, location), lat = COALESCE(?, lat), lng = COALESCE(?, lng) WHERE seller_id = ?",
+        [nama, alamat, lat, lng, user.id]
+      );
     }
     await conn.commit();
     return Response.json({ ok: true });
