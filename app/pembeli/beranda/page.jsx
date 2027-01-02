@@ -74,23 +74,10 @@ export default function BuyerDashboard() {
   useEffect(() => {
     syncProducts();
 
-    const onStorage = (e) => {
-      if (
-        !e?.key ||
-        e.key === 'reown:seller-products:v1' ||
-        e.key === 'reown_seller_products' ||
-        e.key.startsWith('reown_user_profile:')
-      ) {
-        syncProducts();
-      }
-    };
-
-    window.addEventListener('storage', onStorage);
     window.addEventListener('reown:store-updated', syncProducts);
     window.addEventListener(PRODUCTS_UPDATED_EVENT, syncProducts);
 
     return () => {
-      window.removeEventListener('storage', onStorage);
       window.removeEventListener('reown:store-updated', syncProducts);
       window.removeEventListener(PRODUCTS_UPDATED_EVENT, syncProducts);
     };

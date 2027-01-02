@@ -77,22 +77,15 @@ export default function SellerProductsPage() {
     const onFocusOrVis = () => {
       if (document.visibilityState === 'visible') syncClock();
     };
-    const onStorage = (e) => {
-      if (!e?.key || e.key === 'reown:seller-products:v1' || e.key === 'reown_seller_products') {
-        syncClock();
-      }
-    };
 
     window.addEventListener('focus', onFocusOrVis);
     document.addEventListener('visibilitychange', onFocusOrVis);
-    window.removeEventListener('storage', onStorage);
     window.addEventListener(PRODUCTS_UPDATED_EVENT, syncClock);
 
     return () => {
       clearInterval(timer);
       window.removeEventListener('focus', onFocusOrVis);
       document.removeEventListener('visibilitychange', onFocusOrVis);
-      window.addEventListener('storage', onStorage);
       window.removeEventListener(PRODUCTS_UPDATED_EVENT, syncClock);
     };
   }, [syncClock]);
@@ -193,7 +186,7 @@ export default function SellerProductsPage() {
   const handleSubmitProduct = async (e) => {
     e.preventDefault();
     const isEditing = Boolean(editingProductId);
-  
+
     const ok = await originalHandleSubmit(e);
     if (!ok) return;
 

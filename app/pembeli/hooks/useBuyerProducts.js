@@ -59,24 +59,10 @@ export function useBuyerProducts() {
   useEffect(() => {
     load();
 
-    const onStorage = (e) => {
-      if (
-        !e?.key ||
-        e.key === "reown:seller-products:v1" ||
-        e.key === "reown_seller_products" ||
-        e.key === "reown:shared-products:v1" ||
-        e.key.startsWith("reown_user_profile:")
-      ) {
-        load();
-      }
-    };
-
-    window.addEventListener("storage", onStorage);
     window.addEventListener("reown:store-updated", load);
     window.addEventListener(PRODUCTS_UPDATED_EVENT, load);
 
     return () => {
-      window.removeEventListener("storage", onStorage);
       window.removeEventListener("reown:store-updated", load);
       window.removeEventListener(PRODUCTS_UPDATED_EVENT, load);
     };
